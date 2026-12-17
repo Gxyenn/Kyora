@@ -90,7 +90,6 @@ internal fun EmblemClan(
         Modifier
             .size(ukuran)
             .clip(bentuk)
-            .background(KyoraCard)
             .background(warna.copy(alpha = 0.28f)),
         contentAlignment = Alignment.Center,
     ) {

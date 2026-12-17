@@ -280,7 +280,7 @@ fun DownloadPickerSheet(
                     ?: ep.slug.filter { it.isDigit() }.ifBlank { "?" }
                 val aktif = ep.slug in terpilih
                 val latar by androidx.compose.animation.animateColorAsState(
-                    if (aktif) KyoraPrimary.copy(alpha = 0.18f) else com.kyora.app.ui.theme.KyoraCard,
+                    if (aktif) KyoraPrimary.copy(alpha = 0.18f) else com.kyora.app.ui.theme.KyoraKolomPopup,
                     animationSpec = androidx.compose.animation.core.tween(140),
                     label = "pilihEp",
                 )

@@ -129,7 +129,7 @@ private fun NotifRow(item: InboxItem, judul: String, onClick: () -> Unit, onDele
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .background(KyoraCard, RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -157,7 +157,7 @@ private fun AffinityNoticeRow(item: InboxItem, onClick: () -> Unit, onDelete: ()
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .background(com.kyora.app.ui.theme.KyoraCard, RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -200,7 +200,7 @@ private fun ChatManagerEntry(unread: Int, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(com.kyora.app.ui.theme.KyoraCard)
+            .background(com.kyora.app.ui.theme.KacaIsi)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -314,7 +314,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
             .padding(bottom = 8.dp)
             // Perbaikan #1: `potong = false` — baris kaca ini memuat foto berbingkai, jadi
             // isinya dibiarkan tumbuh keluar tanpa terpotong (latarnya tetap bersudut).
-            .background(com.kyora.app.ui.theme.KyoraCard, RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,

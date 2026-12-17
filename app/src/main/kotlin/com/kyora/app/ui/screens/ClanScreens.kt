@@ -1014,7 +1014,7 @@ internal fun TombolBesar(label: String, ikon: ImageVector, utama: Boolean, modif
 @Composable
 private fun TombolMenu(label: String, ikon: ImageVector, warna: Color, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(92.dp).clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(warna.copy(alpha = 0.26f), warna.copy(alpha = 0.06f), KyoraCard))).kyoraClickable(onClick = onClick),
+        modifier.height(92.dp).clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(warna.copy(alpha = 0.26f), warna.copy(alpha = 0.06f), com.kyora.app.ui.theme.KacaIsi))).kyoraClickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

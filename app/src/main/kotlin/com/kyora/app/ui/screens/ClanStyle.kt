@@ -10,19 +10,19 @@ import androidx.compose.ui.graphics.Shape
 import com.kyora.app.ui.theme.KyoraCard
 
 /** Ungu utama halaman Clan (senada kartu menu Explore). */
-internal val ClanUngu = Color(0xFF958CFF)
+internal val ClanUngu: Color get() = com.kyora.app.ui.theme.KyoraPrimary
 
 /** Ungu penuh untuk tombol, tab aktif, dan gelembung chat sendiri. */
-internal val ClanUnguPenuh = Color(0xFF6C55E0)
+internal val ClanUnguPenuh: Color get() = com.kyora.app.ui.theme.KyoraAksiIsi
 
 /** Isi kartu biasa: kaca bersemburat ungu, rata, tanpa garis tepi. */
-internal val ClanKaca = Color(0x1A958CFF)
+internal val ClanKaca = com.kyora.app.ui.theme.KacaIsi
 
 /** Permukaan banner: gradasi aksen ala Explore + sapuan kilau (mati bila animasi dikurangi). */
 @Composable
 internal fun Modifier.bannerKacaClan(shape: Shape, aksen: Color = ClanUngu): Modifier {
     val dasar = this
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(aksen.copy(alpha = 0.32f), aksen.copy(alpha = 0.10f), KyoraCard)))
+        .background(Brush.verticalGradient(listOf(aksen.copy(alpha = 0.32f), aksen.copy(alpha = 0.10f), com.kyora.app.ui.theme.KacaIsi)))
     return if (isReduceMotion()) dasar else dasar.kilauBanner(aksen)
 }

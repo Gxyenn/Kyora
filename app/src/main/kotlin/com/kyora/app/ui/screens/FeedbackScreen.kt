@@ -182,7 +182,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(com.kyora.app.ui.theme.KyoraCard, RoundedCornerShape(18.dp))
+                    .background(com.kyora.app.ui.theme.KacaIsi, RoundedCornerShape(18.dp))
                     .padding(16.dp),
             ) {
                 Text(
@@ -200,7 +200,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(KyoraBorder.copy(alpha = .35f)))
+                                .background(if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(com.kyora.app.ui.theme.KyoraKolomPopup))
                                 .clickable(enabled = !sibuk) { kategori = item }
                                 .padding(horizontal = 13.dp, vertical = 9.dp),
                         ) {
@@ -224,7 +224,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(KyoraBackground.copy(alpha = .55f))
+                        .background(com.kyora.app.ui.theme.KyoraKolomPopup)
                         .border(
                             1.dp,
                             if (isi.isNotBlank()) KyoraPrimary.copy(alpha = .45f) else com.kyora.app.ui.theme.KyoraGarisForm,
@@ -291,7 +291,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                                         .padding(3.dp)
                                         .size(20.dp)
                                         .clip(RoundedCornerShape(7.dp))
-                                        .background(KyoraBackground.copy(alpha = .82f))
+                                        .background(com.kyora.app.ui.theme.KyoraSheetSurface.copy(alpha = .82f))
                                         .clickable(enabled = !sibuk) { gambar.remove(url) },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -329,8 +329,8 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     onClick = { pilihGambar.launch("image/*") },
                     enabled = !sibuk && gambar.size < ImageUpload.MAKS_GAMBAR,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = KyoraBorder.copy(alpha = .45f),
-                        disabledContainerColor = KyoraBorder.copy(alpha = .25f),
+                        containerColor = com.kyora.app.ui.theme.KyoraKolomPopup,
+                        disabledContainerColor = com.kyora.app.ui.theme.KyoraKolomPopup.copy(alpha = .08f),
                     ),
                     shape = RoundedCornerShape(11.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
