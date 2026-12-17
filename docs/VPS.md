@@ -46,6 +46,23 @@ Catatan:
 - Port 5432 (Postgres) dan 8080 (sqld) **tidak** dibuka ke luar; hanya 80/443 lewat Caddy.
 - `/push/scan` (notifikasi episode baru) dipanggil otomatis tiap 5 menit oleh service `cron`.
 
+## Clan (aplikasi + panel VPS)
+
+Menu **Clan** di `panel.sh` menyediakan statistik keseluruhan, daftar & pencarian clan,
+detail clan & anggota, riwayat transaksi kas, riwayat aktivitas, moderasi (suspend/aktifkan),
+suspend & hapus dengan alasan, pengaturan ekonomi & gacha, dan audit log administrator.
+Semua aksi admin memakai endpoint `/panel/clan/*` yang dilindungi `x-kyora-panel` dan dicatat
+di tabel `clan_admin_audit`.
+
+Aturan inti clan (dicek di backend/SQL): 5 role (Leader/Vice/Admiral/Officer/Member), buat clan
+Level 20 + 1.000 Kyrstal, cooldown keluar/dikeluarkan 24 jam, syarat level minimal clan berlaku
+untuk join/request/approve/undangan, donasi 1 Kyrstal = 10 XP clan, level maks 50, bonus naik
+level 50 × level baru, batas donasi harian 100 + grade × 50, grade maks 30 (50 × grade²),
+klaim harian maks 1×, gacha 1× = 100 / 10× = 900 dengan pity L 50 & M 100 dari kas clan.
+
+Migrasi baru: `backend/migrations/20270108_kyora_clan_revisi.sql` (idempoten, terdaftar di
+`vps/migrasi.sh` dan `sql/penuh-basic.sql`).
+
 ## Media (kebijakan hibrida)
 
 | Jenis | Disimpan di |

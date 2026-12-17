@@ -215,6 +215,33 @@ Tanpa menu:
 
 Jika `docker` butuh sudo, jalankan `sudo ./panel.sh`.
 
+## 5c. Clan Kyora
+
+Fitur Clan memiliki 4 tab utama di aplikasi: **Beranda, Chat, Anggota, Peringkat**.
+Donasi, Gacha, Hall, dan Kelola dibuka sebagai halaman/tombol sekunder.
+
+- **Role (5 tingkat):** Leader, Vice, Admiral, Officer, Member. Semua hak akses (ubah profil,
+  kick, ubah role, pengumuman, moderasi chat, wallet, gacha) diperiksa di backend/SQL, bukan
+  hanya di UI.
+- **Syarat & keanggotaan:** buat clan minimal Level 20 + biaya 1.000 Kyrstal; bergabung
+  mengikuti metode penerimaan (`public` / `approval` / `invite_only`), level minimal clan, dan
+  cooldown 24 jam setelah keluar/dikeluarkan.
+- **Ekonomi:** 1 Kyrstal donasi = 10 XP clan; level maks 50; bonus kas naik level = 50 × level
+  baru; batas donasi harian = 100 + (grade × 50); grade maks 30 dengan total donasi
+  50 × grade²; klaim harian maksimal 1× per hari (Asia/Jakarta). XP hanya progression internal.
+  Semua transaksi kas tercatat di `clan_wallet_ledger`.
+- **Gacha:** 1× = 100 Kyrstal, 10× = 900 Kyrstal dari kas clan; pity Legendary 50 dan Mythic 100;
+  hasil & riwayat dapat dilihat anggota.
+- **Hall:** status pemutaran tersinkron via polling, daftar penonton, dan chat Hall; video tidak
+  diputar langsung di dalam Hall.
+- **Panel VPS:** menu **Clan** di `vps/panel.sh` berisi statistik, daftar/pencarian, detail &
+  anggota, riwayat transaksi kas, riwayat aktivitas, moderasi, suspend/hapus dengan alasan,
+  pengaturan ekonomi & gacha, serta audit log tindakan administrator (`clan_admin_audit`).
+  Endpoint panel memakai header `x-kyora-panel` (`KYORA_PANEL_TOKEN`).
+
+Migrasi terkait: `20261222`–`20270108_kyora_clan_revisi.sql` (sudah masuk `vps/migrasi.sh` dan
+`sql/penuh-basic.sql`).
+
 ## 5b. Media di database sendiri
 
 **Kebijakan media hibrida** (migrasi `20261220_kyora_media_hibrida.sql`):

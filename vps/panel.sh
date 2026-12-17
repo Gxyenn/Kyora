@@ -1578,24 +1578,185 @@ diagnosa() {
   fi
 }
 
+# --------------------------------------------------------------- clan ---
+clan_items() { printf '%s' "$1" | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: print("[]"); sys.exit(0)
+print(json.dumps(d.get("items",[]) if isinstance(d,dict) else (d or [])))'; }
+
+clan_actor() { local a; a="$(env_ambil KYORA_ADMIN_EMAILS)"; printf '%s' "${a:-panel}"; }
+
+cari_clan_panel() { # pilih clan dari daftar (opsional cari) → CLAN_ID CLAN_NAMA
+  local q="" st="" r hasil
+  CLAN_ID=""; CLAN_NAMA=""
+  read -r -p "  Cari nama/tag clan (kosong = semua): " q || true
+  read -r -p "  Status (active/suspended/deleted/all) [all]: " st || true
+  [ -n "$st" ] || st="all"
+  local qs="?limit=50&status=$(uri "$st")"
+  [ -n "$q" ] && qs="${qs}&q=$(uri "$q")"
+  r="$(api GET "/panel/clan/list$qs")" || return 1
+  hasil="$(clan_items "$r")"
+  daftar "$hasil" 'x["id"]' '"%s [%s]  %s  Lv.%s  %s anggota  kas %s" % (x.get("name"), x.get("tag"), x.get("status"), x.get("level"), x.get("member_count"), x.get("wallet_balance"))'
+  [ "${#ID[@]}" -gt 0 ] || { echo "  Tidak ada clan."; return 1; }
+  pilih "Pilih clan" "${LABEL[@]}" || return 1
+  CLAN_ID="${ID[$PILIH]}"; CLAN_NAMA="${LABEL[$PILIH]}"
+  return 0
+}
+
+clan_detail_tampil() { # clan_detail_tampil JSON
+  printf '%s' "$1" | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception as e: sys.exit("  Jawaban tidak terbaca: %s" % e)
+c=d.get("clan") or {}; p=d.get("progression") or {}; w=d.get("wallet") or {}
+print("  Nama       : %s [%s]" % (c.get("name"), c.get("tag")))
+print("  Status     : %s  | join: %s | min level: %s" % (c.get("status"), c.get("join_policy"), c.get("min_level")))
+print("  Level/XP   : Lv.%s / %s XP" % (p.get("level",1), p.get("xp",0)))
+print("  Anggota    : %s/%s" % (len(d.get("members") or []), c.get("max_members")))
+print("  Kas        : %s (masuk %s, keluar %s)" % (w.get("balance",0), w.get("total_in",0), w.get("total_out",0)))
+if c.get("description"): print("  Deskripsi  : %s" % c.get("description"))
+if c.get("suspended_reason"): print("  Suspend    : %s" % c.get("suspended_reason"))
+if c.get("deleted_reason"): print("  Hapus      : %s" % c.get("deleted_reason"))
+g=d.get("gacha_pity") or {}
+print("  Gacha      : total %s pull, pity L %s/50, M %s/100, item %s" % (g.get("total_pulls",0), g.get("pulls_since_legendary",0), g.get("pulls_since_mythic",0), d.get("gacha_inventory_count",0)))
+print("  Anggota:")
+for m in d.get("members") or []:
+    print("    - %-24s %-8s %s" % ((m.get("name") or "-")[:24], m.get("role"), m.get("username") or ""))'; }
+
+clan_wallet_tampil() { # clan_wallet_tampil JSON
+  printf '%s' "$1" | python3 -I -c 'import json,sys,time
+d=json.load(sys.stdin); w=d.get("wallet") or {}
+print("  Saldo: %s  (masuk %s, keluar %s)" % (w.get("balance",0), w.get("total_in",0), w.get("total_out",0)))
+for x in d.get("items") or []:
+    t=(x.get("created_at") or "")[:16].replace("T"," ")
+    print("  %s  %-16s %+8s  saldo %s -> %s  %s" % (t, x.get("tx_type"), x.get("amount",0), x.get("balance_before"), x.get("balance_after"), (x.get("note") or "")[:50]))'; }
+
+clan_activity_tampil() { # clan_activity_tampil JSON
+  printf '%s' "$1" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+for x in d.get("items") or []:
+    t=(x.get("created_at") or "")[:16].replace("T"," ")
+    print("  %s  %-18s %s" % (t, x.get("action_type"), (x.get("summary") or "")[:90]))'; }
+
+clan_audit_tampil() { # clan_audit_tampil JSON
+  printf '%s' "$1" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+for x in d.get("items") or []:
+    t=(x.get("created_at") or "")[:16].replace("T"," ")
+    print("  %s  %-16s %-18s oleh %s  %s" % (t, x.get("action"), (x.get("clan_name") or "-")[:18], x.get("actor"), (x.get("reason") or "")[:50]))'; }
+
+menu_clan() {
+  local r hasil pilih=""
+  while pilih "Clan" "Statistik keseluruhan clan" "Daftar & pencarian clan" \
+      "Detail clan & anggota" "Riwayat transaksi kas" "Riwayat aktivitas clan" \
+      "Moderasi clan (suspend / aktifkan)" "Suspend & hapus clan dengan alasan" \
+      "Pengaturan ekonomi & gacha" "Audit log tindakan administrator"; do
+    case "$PILIH" in
+      0)
+        r="$(api GET /panel/clan/stats)" || { jeda; continue; }
+        printf '%s' "$r" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+print("  Total clan        : %s" % d.get("total_clans",0))
+print("  Aktif / Suspend   : %s / %s" % (d.get("active_clans",0), d.get("suspended_clans",0)))
+print("  Terhapus          : %s" % d.get("deleted_clans",0))
+print("  Total anggota     : %s" % d.get("total_members",0))
+print("  Permintaan pending: %s" % d.get("pending_requests",0))
+print("  Total kas clan    : %s Kyrstal" % d.get("total_wallet_balance",0))
+print("  Total donasi      : %s Kyrstal" % d.get("total_donations",0))
+print("  Total gacha pull  : %s" % d.get("total_gacha_pulls",0))' ;;
+      1)
+        local q="" st=""
+        read -r -p "  Cari nama/tag (kosong = semua): " q || true
+        read -r -p "  Status (active/suspended/deleted/all) [all]: " st || true
+        [ -n "$st" ] || st="all"
+        local qs="?limit=50&status=$(uri "$st")"
+        [ -n "$q" ] && qs="${qs}&q=$(uri "$q")"
+        r="$(api GET "/panel/clan/list$qs")" || { jeda; continue; }
+        hasil="$(clan_items "$r")"
+        daftar "$hasil" 'x["id"]' '"%s [%s]  %s  Lv.%s  %s/%s anggota  kas %s" % (x.get("name"), x.get("tag"), x.get("status"), x.get("level"), x.get("member_count"), x.get("max_members"), x.get("wallet_balance"))'
+        [ "${#ID[@]}" -gt 0 ] && printf '%s\n' "${LABEL[@]}" || echo "  Tidak ada clan yang cocok." ;;
+      2)
+        cari_clan_panel || { jeda; continue; }
+        r="$(api GET "/panel/clan/detail?id=$(uri "$CLAN_ID")")" || { jeda; continue; }
+        clan_detail_tampil "$r" ;;
+      3)
+        cari_clan_panel || { jeda; continue; }
+        r="$(api GET "/panel/clan/wallet?id=$(uri "$CLAN_ID")&limit=100")" || { jeda; continue; }
+        clan_wallet_tampil "$r" ;;
+      4)
+        cari_clan_panel || { jeda; continue; }
+        r="$(api GET "/panel/clan/activity?id=$(uri "$CLAN_ID")&limit=100")" || { jeda; continue; }
+        clan_activity_tampil "$r" ;;
+      5)
+        cari_clan_panel || { jeda; continue; }
+        pilih "Moderasi clan" "Suspend clan" "Aktifkan kembali clan" || { jeda; continue; }
+        if [ "$PILIH" = 0 ]; then
+          local alasan=""
+          read -r -p "  Alasan suspend: " alasan || true
+          [ -n "$alasan" ] || { echo "  Alasan wajib."; jeda; continue; }
+          yakin "Suspend $CLAN_NAMA? Semua anggota akan dikeluarkan." && \
+            kirim "Clan di-suspend." POST /panel/clan/action "$(js "actor=$(clan_actor)" "action=suspend" "clan_id=$CLAN_ID" "reason=$alasan")"
+        else
+          yakin "Aktifkan kembali $CLAN_NAMA?" && \
+            kirim "Clan diaktifkan kembali." POST /panel/clan/action "$(js "actor=$(clan_actor)" "action=activate" "clan_id=$CLAN_ID" "reason=Aktifkan kembali oleh admin")"
+        fi ;;
+      6)
+        cari_clan_panel || { jeda; continue; }
+        pilih "Aksi dengan alasan" "Suspend clan" "Hapus clan" || { jeda; continue; }
+        local alasan="" aksi="suspend"
+        [ "$PILIH" = 1 ] && aksi="delete"
+        read -r -p "  Alasan (wajib): " alasan || true
+        [ -n "$alasan" ] || { echo "  Alasan wajib."; jeda; continue; }
+        if [ "$aksi" = "delete" ]; then
+          yakin "HAPUS $CLAN_NAMA? Clan tidak akan tampil lagi dan anggota dikeluarkan." || { jeda; continue; }
+        else
+          yakin "Suspend $CLAN_NAMA? Anggota akan dikeluarkan." || { jeda; continue; }
+        fi
+        kirim "Aksi clan dijalankan." POST /panel/clan/action "$(js "actor=$(clan_actor)" "action=$aksi" "clan_id=$CLAN_ID" "reason=$alasan")" ;;
+      7)
+        r="$(api GET /panel/clan/settings)" || { jeda; continue; }
+        printf '%s' "$r" | python3 -I -c 'import json,sys
+s=(json.load(sys.stdin) or {}).get("settings") or {}
+for k in ("create_cost_kyrstal","create_min_level","daily_base_limit","daily_grade_bonus","gacha_cost_single","gacha_cost_ten","pity_legendary","pity_mythic"):
+    print("  %-20s : %s" % (k, s.get(k)))'
+        local a="" b="" c="" d="" e="" f="" g="" h="" isi
+        read -r -p "  create_cost_kyrstal (kosong = tetap): " a || true
+        read -r -p "  create_min_level (kosong = tetap): " b || true
+        read -r -p "  daily_base_limit (kosong = tetap): " c || true
+        read -r -p "  daily_grade_bonus (kosong = tetap): " d || true
+        read -r -p "  gacha_cost_single (kosong = tetap): " e || true
+        read -r -p "  gacha_cost_ten (kosong = tetap): " f || true
+        read -r -p "  pity_legendary (kosong = tetap): " g || true
+        read -r -p "  pity_mythic (kosong = tetap): " h || true
+        isi="$(js "create_cost_kyrstal=$a" "create_min_level=$b" "daily_base_limit=$c" "daily_grade_bonus=$d" "gacha_cost_single=$e" "gacha_cost_ten=$f" "pity_legendary=$g" "pity_mythic=$h")" || { jeda; continue; }
+        yakin "Simpan pengaturan ekonomi & gacha?" && \
+          kirim "Pengaturan clan disimpan." POST /panel/clan/action "$(js "actor=$(clan_actor)" "action=update_settings" "settings:=$isi")" ;;
+      8)
+        r="$(api GET '/panel/clan/audit?limit=100')" || { jeda; continue; }
+        clan_audit_tampil "$r" ;;
+    esac
+    jeda
+  done
+}
+
 menu_utama() {
   trap 'printf "\033[?25h\033[0m\n"' EXIT
   trap ':' INT
   siapkan_panel
   while pilih "KYORA PANEL  ·  $(env_ambil PUBLIC_URL)" "Cari pengguna" "Premium & Gift" "Blokir akun" \
-      "Admin" "Aplikasi (perawatan, pengumuman, notifikasi)" "Server & Domain" "Database & Backup" "Setelan (.env)" \
+      "Admin" "Clan" "Aplikasi (perawatan, pengumuman, notifikasi)" "Server & Domain" "Database & Backup" "Setelan (.env)" \
       "Dashboard real-time" "Diagnosa (cek cepat)"; do
     case "$PILIH" in
       0) menu_pengguna ;;
       1) menu_premium ;;
       2) menu_blokir ;;
       3) menu_admin ;;
-      4) menu_aplikasi ;;
-      5) menu_server ;;
-      6) menu_database ;;
-      7) menu_setelan ;;
-      8) dashboard; trap 'printf "\033[?25h\033[0m\n"' EXIT ;;
-      9) diagnosa; jeda ;;
+      4) menu_clan ;;
+      5) menu_aplikasi ;;
+      6) menu_server ;;
+      7) menu_database ;;
+      8) menu_setelan ;;
+      9) dashboard; trap 'printf "\033[?25h\033[0m\n"' EXIT ;;
+      10) diagnosa; jeda ;;
     esac
   done
 }

@@ -5275,6 +5275,175 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true, panel: true });
     }
 
+    /* ------------------------------------------------------- panel: Clan ---- */
+    /** Statistik keseluruhan clan untuk Panel VPS. */
+    if (path === "/panel/clan/stats" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const res = await rpcJson("kyora_clan_admin_stats", {});
+      if (!res || res.ok !== true) return fail(500, String(res?.error ?? "Gagal memuat statistik clan."));
+      return ok(res);
+    }
+
+    /** Daftar + pencarian clan (semua status) untuk Panel VPS. */
+    if (path === "/panel/clan/list" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const qc = (q.get("q") ?? "").trim();
+      const status = (q.get("status") ?? "").trim();
+      const limitRaw = Number(q.get("limit") ?? 50);
+      const limit = Number.isInteger(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 50;
+      let filter = "";
+      if (status && status !== "all") {
+        if (!["active", "suspended", "deleted", "disbanded"].includes(status)) return fail(400, "Status clan tidak valid.");
+        filter += `&status=eq.${enc(status)}`;
+      }
+      if (qc) {
+        const aman = qc.replace(/[(),*]/g, "").slice(0, 60);
+        if (aman) filter += `&or=(name.ilike.*${enc(aman)}*,tag.ilike.*${enc(aman)}*)`;
+      }
+      const clans = await rows(`clans?select=*${filter}&order=updated_at.desc,id.desc&limit=${limit}`);
+      // deno-lint-ignore no-explicit-any
+      const ids = (clans as any[]).map((c) => String(c.id));
+      if (!ids.length) return ok({ items: [] });
+      const inIds = ids.map(enc).join(",");
+      const [members, wallets, progs] = await Promise.all([
+        rows(`clan_members?select=clan_id&clan_id=in.(${inIds})&limit=10000`),
+        rows(`clan_wallets?select=clan_id,balance,total_in,total_out&clan_id=in.(${inIds})&limit=${ids.length}`),
+        rows(`clan_progression?select=clan_id,xp,level&clan_id=in.(${inIds})&limit=${ids.length}`),
+      ]);
+      const counts = new Map<string, number>();
+      // deno-lint-ignore no-explicit-any
+      for (const m of members as any[]) counts.set(String(m.clan_id), (counts.get(String(m.clan_id)) ?? 0) + 1);
+      // deno-lint-ignore no-explicit-any
+      const walletMap = new Map((wallets as any[]).map((w) => [String(w.clan_id), w]));
+      // deno-lint-ignore no-explicit-any
+      const progMap = new Map((progs as any[]).map((p) => [String(p.clan_id), p]));
+      // deno-lint-ignore no-explicit-any
+      const items = (clans as any[]).map((c) => {
+        const w = walletMap.get(String(c.id));
+        const p = progMap.get(String(c.id));
+        return {
+          id: String(c.id), name: String(c.name), tag: String(c.tag), status: String(c.status),
+          membership_type: String(c.membership_type), join_policy: String(c.join_policy ?? "open"),
+          min_level: Number(c.min_level ?? 1), max_members: Number(c.max_members ?? 30),
+          member_count: counts.get(String(c.id)) ?? 0,
+          level: Number(p?.level ?? 1), xp: Number(p?.xp ?? 0),
+          wallet_balance: Number(w?.balance ?? 0),
+          created_at: String(c.created_at), updated_at: String(c.updated_at),
+          suspended_reason: String(c.suspended_reason ?? ""), deleted_reason: String(c.deleted_reason ?? ""),
+        };
+      });
+      return ok({ items });
+    }
+
+    /** Detail clan + anggota untuk Panel VPS. */
+    if (path === "/panel/clan/detail" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const id = String(q.get("id") ?? "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return fail(400, "ID clan tidak valid.");
+      const [clanRows, prog, wallet, members, pity, inventory, gachaHist] = await Promise.all([
+        rows(`clans?select=*&id=eq.${enc(id)}&limit=1`),
+        rows(`clan_progression?select=*&clan_id=eq.${enc(id)}&limit=1`),
+        rows(`clan_wallets?select=*&clan_id=eq.${enc(id)}&limit=1`),
+        rows(`clan_members?select=user_id,role,joined_at&clan_id=eq.${enc(id)}&order=joined_at.asc&limit=200`),
+        rows(`clan_gacha_pity?select=*&clan_id=eq.${enc(id)}&limit=1`),
+        rows(`clan_gacha_inventory?select=item_id,acquired_at&clan_id=eq.${enc(id)}&limit=200`),
+        rows(`clan_gacha_history?select=id,item_id,rarity,is_duplicate,refund_kyrstal,created_at&clan_id=eq.${enc(id)}&order=created_at.desc&limit=20`),
+      ]);
+      if (!clanRows.length) return fail(404, "Clan tidak ditemukan.");
+      // deno-lint-ignore no-explicit-any
+      const memberIds = (members as any[]).map((m) => String(m.user_id));
+      const users = memberIds.length
+        ? await rows(`users?select=id,name,email,username,avatar_url&id=in.(${memberIds.map(enc).join(",")})&limit=${memberIds.length}`)
+        : [];
+      // deno-lint-ignore no-explicit-any
+      const userMap = new Map((users as any[]).map((u) => [String(u.id), u]));
+      return ok({
+        clan: clanRows[0],
+        progression: prog[0] ?? { xp: 0, level: 1 },
+        wallet: wallet[0] ?? { balance: 0, total_in: 0, total_out: 0 },
+        members: (members as any[]).map((m) => {
+          const u = userMap.get(String(m.user_id));
+          return {
+            user_id: String(m.user_id), role: String(m.role), joined_at: String(m.joined_at),
+            name: u ? String(u.name ?? "") : "", email: u ? String(u.email ?? "") : "",
+            username: u?.username ? String(u.username) : null, avatar_url: u ? String(u.avatar_url ?? "") : "",
+          };
+        }),
+        gacha_pity: pity[0] ?? { pulls_since_legendary: 0, pulls_since_mythic: 0, total_pulls: 0 },
+        gacha_inventory_count: (inventory as any[]).length,
+        gacha_history: gachaHist,
+      });
+    }
+
+    /** Riwayat transaksi kas clan. */
+    if (path === "/panel/clan/wallet" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const id = String(q.get("id") ?? "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return fail(400, "ID clan tidak valid.");
+      const limitRaw = Number(q.get("limit") ?? 100);
+      const limit = Number.isInteger(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 100;
+      const [wallet, ledger] = await Promise.all([
+        rows(`clan_wallets?select=*&clan_id=eq.${enc(id)}&limit=1`),
+        rows(`clan_wallet_ledger?select=*&clan_id=eq.${enc(id)}&order=created_at.desc,id.desc&limit=${limit}`),
+      ]);
+      return ok({ wallet: wallet[0] ?? { balance: 0, total_in: 0, total_out: 0 }, items: ledger });
+    }
+
+    /** Riwayat aktivitas clan. */
+    if (path === "/panel/clan/activity" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const id = String(q.get("id") ?? "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return fail(400, "ID clan tidak valid.");
+      const limitRaw = Number(q.get("limit") ?? 100);
+      const limit = Number.isInteger(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 100;
+      const items = await rows(`clan_activity?select=*&clan_id=eq.${enc(id)}&order=created_at.desc,id.desc&limit=${limit}`);
+      return ok({ items });
+    }
+
+    /** Pengaturan ekonomi & gacha global. */
+    if (path === "/panel/clan/settings" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const rowsSetting = await rows(`clan_admin_settings?select=*&id=eq.1&limit=1`);
+      return ok({ settings: rowsSetting[0] ?? {} });
+    }
+
+    /** Aksi admin clan: suspend/activate/delete (dengan alasan) atau ubah pengaturan. */
+    if (path === "/panel/clan/action" && method === "POST") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const payload = await readBody();
+      const action = String(payload.action ?? "").trim();
+      const actor = String(payload.actor ?? "panel").trim().slice(0, 120) || "panel";
+      if (action === "update_settings") {
+        const res = await rpcJson("kyora_clan_admin_update_settings", {
+          p_actor: actor,
+          p_settings: payload.settings ?? {},
+        });
+        if (!res || res.ok !== true) return fail(Number(res?.status) || 400, String(res?.error ?? "Gagal menyimpan pengaturan clan."));
+        return ok(res);
+      }
+      if (!["suspend", "activate", "delete"].includes(action)) return fail(400, "Aksi admin clan tidak dikenal.");
+      const id = String(payload.clan_id ?? "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return fail(400, "ID clan tidak valid.");
+      const res = await rpcJson("kyora_clan_admin_action", {
+        p_actor: actor,
+        p_action: action,
+        p_clan_id: id,
+        p_reason: String(payload.reason ?? "").trim().slice(0, 500),
+        p_payload: payload,
+      });
+      if (!res || res.ok !== true) return fail(Number(res?.status) || 400, String(res?.error ?? "Aksi admin clan gagal."));
+      return ok(res);
+    }
+
+    /** Audit log tindakan administrator clan. */
+    if (path === "/panel/clan/audit" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const limitRaw = Number(q.get("limit") ?? 100);
+      const limit = Number.isInteger(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 100;
+      const items = await rows(`clan_admin_audit?select=*&order=created_at.desc,id.desc&limit=${limit}`);
+      return ok({ items });
+    }
+
     /** Beri Premium tanpa memotong saldo siapa pun: `user_id`, atau `semua: true`. */
     if (path === "/panel/premium" && method === "POST") {
       if (!dariPanel(req)) return fail(403, "Khusus panel VPS");

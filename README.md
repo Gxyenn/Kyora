@@ -97,6 +97,7 @@ Gradle secara terpisah.
 | Tonton | Pemutar ExoPlayer + panel pengaturan. Di bawah pemutar: satu baris **Download** (ikon + judul) yang membuka bottom sheet kualitas/server, daftar episode, dan **kolom Komentar per episode** |
 | Koleksi | Bookmark + riwayat tonton dengan progres & resume, disinkronkan ke server |
 | Profil | Foto profil, nama (bisa diubah), email, peran (**centang biru admin**), statistik, lalu seluruh pengaturan: kualitas default, autoplay, gestur, notifikasi komentar, bersihkan cache, sinkronkan ulang, Tentang Aplikasi, dan Keluar |
+| **Clan** | 4 tab utama (Beranda, Chat, Anggota, Peringkat), detail clan lengkap, Donasi/Gacha/Hall/Kelola sebagai halaman sekunder, tema Dark Cosmic Aurora |
 
 **Navbar**
 
