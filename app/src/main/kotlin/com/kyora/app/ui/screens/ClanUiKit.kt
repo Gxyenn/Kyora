@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -442,7 +444,8 @@ internal fun BarisClanPeringkat(
     }
 }
 
-/** Baris anggota: avatar ber-glow, nama tebal, badge role berwarna, kontribusi XP nyata. */
+/** Baris anggota: avatar ber-glow, nama tebal + level, badge role & lencana rapi (FlowRow), kontribusi XP. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BarisAnggotaClan(
     member: ClanMemberItem,
@@ -451,19 +454,19 @@ internal fun BarisAnggotaClan(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val warna = warnaClan(member.userId)
+    val peranGlobal = UserRole.fromWire(member.userRole)
     Row(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(ClanKaca)
             .kyoraClickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(54.dp)
+                .size(52.dp)
                 .clip(CircleShape)
                 .background(ClanUngu.copy(alpha = 0.55f))
                 .padding(2.dp),
@@ -472,16 +475,15 @@ internal fun BarisAnggotaClan(
             UserAvatar(
                 name = member.name,
                 avatarUrl = member.avatarUrl,
-                size = 48.dp,
+                size = 46.dp,
                 userId = member.userId,
                 frameStyle = kodeBingkaiUntuk(member.userId, member.avatarFrame),
                 animasi = false,
             )
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val peranGlobal = UserRole.fromWire(member.userRole)
                 NamaBercentang(
                     name = member.name,
                     centang = warnaCentang(
@@ -498,12 +500,24 @@ internal fun BarisAnggotaClan(
                 if (member.online) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(KyoraSuccess))
                 }
+                Text(
+                    "Lv.${formatRupiah(member.level.toLong())}",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 RoleBadgeChip(member.role)
                 LencanaPeran(
                     isOwner = member.isDeveloper,
-                    role = UserRole.fromWire(member.userRole),
+                    role = peranGlobal,
                     tag = member.tag,
                     devTagStyle = member.devTagStyle,
                     adminTagStyle = member.adminTagStyle,
@@ -513,12 +527,6 @@ internal fun BarisAnggotaClan(
                     levelRank = member.levelRank,
                     donorRank = member.donorRank,
                     giveawayRank = member.giveawayRank,
-                )
-                Text(
-                    "Lv.${member.level}",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
@@ -530,12 +538,14 @@ internal fun BarisAnggotaClan(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                softWrap = false,
             )
             Text(
                 if (weeklyXp > 0L) "XP minggu" else "Total XP",
                 color = KyoraMutedForeground,
                 fontSize = 9.5.sp,
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }
