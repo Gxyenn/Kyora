@@ -119,13 +119,13 @@ fun ProfileBackdrop(
             SkeletonLatar(Modifier.matchParentSize())
             if (type == "video") {
                 LatarVideo(
-                    url = url,
-                    modifier = Modifier
+                    url,
+                    Modifier
                         .matchParentSize()
                         .then(if (blur) Modifier.blur(12.dp) else Modifier),
-                    scale = scale,
-                    shiftX = shiftX,
-                    shiftY = shiftY,
+                    scale,
+                    shiftX,
+                    shiftY,
                 )
             } else {
                 val modelBuram = rememberModelBuram(url)
