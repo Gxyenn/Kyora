@@ -218,8 +218,8 @@ internal fun HeroClanCard(
                         avatarUrl = contributor.avatarUrl,
                         size = 30.dp,
                         userId = contributor.userId,
-                        frameStyle = contributor.avatarFrame,
-                        animasi = false,
+                        frameStyle = kodeBingkaiUntuk(contributor.userId, contributor.avatarFrame),
+                        animasi = true,
                     )
                     Spacer(Modifier.width(4.dp))
                 }
@@ -521,23 +521,14 @@ internal fun BarisAnggotaClan(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(52.dp)
-                .clip(CircleShape)
-                .background(ClanUngu.copy(alpha = 0.55f))
-                .padding(2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            UserAvatar(
-                name = member.name,
-                avatarUrl = member.avatarUrl,
-                size = 46.dp,
-                userId = member.userId,
-                frameStyle = kodeBingkaiUntuk(member.userId, member.avatarFrame),
-                animasi = false,
-            )
-        }
+        UserAvatar(
+            name = member.name,
+            avatarUrl = member.avatarUrl,
+            size = 46.dp,
+            userId = member.userId,
+            frameStyle = kodeBingkaiUntuk(member.userId, member.avatarFrame),
+            animasi = true,
+        )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -696,7 +687,7 @@ internal fun BarisKontributorClan(
             size = 44.dp,
             userId = kontributor.userId,
             frameStyle = kontributor.avatarFrame.ifBlank { kodeBingkaiUntuk(kontributor.userId, kontributor.avatarFrame) },
-            animasi = false,
+            animasi = true,
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -726,21 +726,16 @@ internal fun ClanDetailView(
                     }
                 }
 
-                // Kontributor (3 teratas) di atas daftar anggota
-                Text("Kontributor", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                if (p.topContributors.isEmpty()) {
-                    Text("Belum ada kontributor.", color = KyoraMutedForeground, fontSize = 12.sp)
-                } else {
-                    p.topContributors.take(3).forEachIndexed { i, k ->
-                        BarisKontributorClan(
-                            peringkat = i + 1,
-                            kontributor = k,
-                            onClick = { onOpenProfile(k.userId) },
-                        )
-                    }
+                // Daftar anggota (kontributor sudah ditampilkan pada banner clan di atas)
+                val onlineCount = members.count { it.online }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Anggota Clan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(
+                        "${members.size}/${p.clan.maxMembers}" + if (onlineCount > 0) " · $onlineCount online" else "",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                    )
                 }
-
-                // Daftar anggota
                 val urut = members.sortedWith(
                     compareByDescending<ClanMemberItem> { peringkatJabatan(it.role) }
                         .thenByDescending { kontribusiInfo[it.userId]?.weeklyXp ?: 0L }
