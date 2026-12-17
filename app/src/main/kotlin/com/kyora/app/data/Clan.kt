@@ -1283,8 +1283,8 @@ class ClanApi(private val cloud: KyoraCloud) {
             history = history,
             rates = rates,
             refunds = refunds,
-            costSingle = costsObj.optLong("single", 100),
-            costTen = costsObj.optLong("ten", 900),
+            costSingle = costsObj.optLong("single", 0),
+            costTen = costsObj.optLong("ten", 0),
         )
     }
 
