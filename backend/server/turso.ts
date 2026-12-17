@@ -348,6 +348,7 @@ export function buatsqld(opsi: {
       for (let coba = 1;; coba++) {
         const res = await fetch(`${alamat}/v2/pipeline`, {
           method: "POST",
+          signal: AbortSignal.timeout(15_000), // sqld macet tidak boleh menahan antrean tulis selamanya
           headers: {
             Authorization: `Bearer ${opsi.token.trim()}`,
             "Content-Type": "application/json",

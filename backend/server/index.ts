@@ -2602,6 +2602,8 @@ function siapkanSkemaPush(): Promise<void> {
  */
 async function rest(path: string, init: RequestInit = {}): Promise<Response> {
   return await fetch(`${REST_BASE}/${path}`, {
+    // Tanpa batas waktu, satu PostgREST yang macet menahan permintaan app selamanya.
+    signal: AbortSignal.timeout(15_000),
     ...init,
     headers: {
       apikey: SERVICE_KEY,
@@ -5236,7 +5238,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   // Diperiksa terpusat di sini supaya semua rute ikut terlindungi, termasuk rute yang lebih lama
   // dan tidak menyentuh pemeriksaan identitas sendiri. Rute `/ban-status` dikecualikan karena
   // justru itulah yang dipakai aplikasi untuk menampilkan alasan pemblokiran.
-  if (path !== "/ban-status") {
+  if (path !== "/ban-status") try {
     // Memakai `identify` supaya identitas dikenali dari jalur mana pun (ID token Google, atau
     // header pengujian saat KYORA_TEST_MODE menyala) — kalau hanya memeriksa token Google,
     // penegakan tidak bisa diuji dan luput saat pengujian.
@@ -5256,6 +5258,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         );
       }
     }
+  } catch (err) {
+    // Gangguan database saat memeriksa identitas/ban: balas JSON 503, jangan biarkan Deno
+    // menjawab teks polos 500 yang membuat aplikasi salah membaca respons.
+    console.error("[kyora] cek identitas/ban gagal:", method, path, (err as Error).message);
+    return fail(503, "Server sedang sibuk. Coba lagi sebentar lagi.");
   }
 
   // deno-lint-ignore no-explicit-any
@@ -5272,9 +5279,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (!KYORA_PUBLIC_URL || !SERVICE_KEY) {
       return fail(500, "KYORA_PUBLIC_URL / SERVICE_ROLE_KEY tidak tersedia");
     }
-    await siapkanSkemaSync().catch(() => {});
-    await siapkanSkemaTeman().catch(() => {});
-    await siapkanSkemaPush().catch(() => {});
+    // Paralel (bukan berurutan) supaya request pertama tidak menunggu 3 x 1,5 detik; kegagalan dicatat.
+    await Promise.all([siapkanSkemaSync(), siapkanSkemaTeman(), siapkanSkemaPush()].map((p) =>
+      p.catch((e) => console.error("[kyora] siapkan skema gagal:", (e as Error).message))
+    ));
     if (method === "GET") await segarkanTagClan();
 
     // Clan: modul sendiri di ./clan/. Mengembalikan null untuk rute yang bukan miliknya, jadi rute
@@ -10603,6 +10611,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       try {
         const upstream = await fetch(target, {
+          signal: AbortSignal.timeout(15_000),
           headers: {
             accept: "application/json",
             "user-agent": "Kyora/1.0 (Android)",
