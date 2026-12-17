@@ -341,14 +341,15 @@ internal fun ClanSettingsTab(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val canEdit = permissions.contains("edit_clan")
+    val canSettings = permissions.contains("edit_settings")
     val canReview = permissions.contains("review_requests")
     val canInvite = permissions.contains("invite_member")
 
-    if (!canEdit && !canReview && !canInvite) {
+    if (!canEdit && !canSettings) {
         ClanStateCard(
             icon = ClanIcons.InviteLock,
-            title = "Tanpa Izin Pengaturan",
-            subtitle = "Hanya pengurus clan berizin (Leader, Vice, Admiral, Officer) yang dapat membuka pengaturan ini.",
+            title = "Khusus Ketua Clan",
+            subtitle = "Pengaturan clan hanya dapat diubah oleh Ketua clan.",
             actionLabel = "Lihat Preview Ikon Clan",
             onAction = onOpenIconPreview,
         )

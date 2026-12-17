@@ -6,6 +6,7 @@
  */
 import { dilarang, keBalasan, tidakDitemukan, tidakValid } from "./errors.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
+import { cariKataKasarClan } from "./kataKasar.ts";
 import { cekRpcOk, enc, petaPengguna, wajibLogin, wajibUuid } from "./validation.ts";
 
 export const penanganHall: PenanganRute = async (k: KonteksClan) => {
@@ -120,6 +121,9 @@ export const penanganHall: PenanganRute = async (k: KonteksClan) => {
       const body = await deps.readBody();
       const text = String(body.body ?? "").replace(/<[^>]*>/g, "").trim();
       if (text.length < 1 || text.length > 300) throw tidakValid("Pesan Hall harus 1–300 karakter.");
+      if (cariKataKasarClan(text)) {
+        throw tidakValid("Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
+      }
       const res = cekRpcOk(
         await deps.rpcJson("kyora_clan_hall_chat_send", { p_actor: me.sub, p_clan_id: clanId, p_body: text }),
         "Gagal mengirim pesan Hall.",

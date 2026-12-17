@@ -3,11 +3,17 @@
  */
 import { GalatClan, tidakValid } from "./errors.ts";
 import type { ClanDeps, Identitas } from "./types.ts";
+import { cariKataKasarClan } from "./kataKasar.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TAG_RE = /^[A-Za-z0-9]{2,5}$/;
 const NAMA_CLAN_RE = /^[A-Za-z0-9 _.-]+$/;
 
+/**
+ * Kata yang tidak boleh dipakai sebagai nama/tag/deskripsi clan.
+ * Pencocokan per kata (bukan "mengandung" di tengah kata) supaya nama wajar seperti
+ * "Badminton" tidak ikut tertolak hanya karena memuat "admin".
+ */
 const KATA_TERLARANG = [
   "admin",
   "official",
@@ -15,16 +21,6 @@ const KATA_TERLARANG = [
   "moderator",
   "staff",
   "developer",
-  "anjing",
-  "bangsat",
-  "kontol",
-  "memek",
-  "ngentot",
-  "jancok",
-  "fuck",
-  "shit",
-  "bitch",
-  "nigger",
   "porn",
   "bokep",
 ];
@@ -45,8 +41,11 @@ export function wajibLogin(me: Identitas | null): asserts me is Identitas {
 }
 
 export function mengandungKataTerlarang(teks: string): boolean {
-  const norm = teks.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return KATA_TERLARANG.some((k) => norm.includes(k));
+  if (cariKataKasarClan(teks)) return true;
+  const kata = teks.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return kata.some((t) =>
+    KATA_TERLARANG.some((k) => t === k || t.startsWith(k) || t.endsWith(k))
+  );
 }
 
 export function validasiNamaClan(raw: unknown): string {
@@ -175,7 +174,7 @@ export async function petaPengguna(
   const unik = [...new Set(ids.filter(Boolean))];
   if (!unik.length) return new Map();
   const found = await deps.rows(
-    `users?select=id,public_id,name,username,avatar_url,last_seen_at,is_developer&` +
+    `users?select=id,public_id,name,username,avatar_url,last_seen_at,is_developer,role,tag,dev_tag_style,admin_tag_style,avatar_frame,premium_until,premium_tag_style,leader_level_rank,leader_donor_rank,leader_giveaway_rank&` +
       `id=in.(${unik.map(enc).join(",")})&limit=${unik.length}`,
   );
   // deno-lint-ignore no-explicit-any

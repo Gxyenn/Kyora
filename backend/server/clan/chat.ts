@@ -2,11 +2,13 @@
  *  Kyora · Clan · modul chat, moderasi chat, dan pengumuman clan
  */
 import { dilarang, keBalasan, terlaluSering, tidakDitemukan, tidakValid } from "./errors.ts";
+import { cariKataKasarClan } from "./kataKasar.ts";
 import { punyaIzin } from "./permission.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
 import {
   cekRpcOk,
   decodeCursor,
+  mengandungKataTerlarang,
   encodeCursor,
   enc,
   hitungOnline,
@@ -128,6 +130,9 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
 
       const body = await deps.readBody();
       const text = sanitasiPesan(body.body);
+      if (cariKataKasarClan(text)) {
+        throw tidakValid("Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
+      }
       const replyId = body.reply_id ? wajibUuid(body.reply_id, "ID pesan balasan") : null;
       const nowIso = new Date().toISOString();
       const id = crypto.randomUUID();
@@ -268,6 +273,9 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
       const text = String(body.body ?? "").replace(/<[^>]*>/g, "").trim();
       if (title.length < 2 || title.length > 100) throw tidakValid("Judul pengumuman harus 2–100 karakter.");
       if (text.length < 1 || text.length > 2000) throw tidakValid("Isi pengumuman harus 1–2000 karakter.");
+      if (mengandungKataTerlarang(title) || mengandungKataTerlarang(text)) {
+        throw tidakValid("Pengumuman memuat kata yang tidak boleh dipakai.");
+      }
 
       const pinned = body.pinned === true && punyaIzin(mem[0].role, "pin_announcement");
       const inserted = await deps.rows(`clan_announcements`, {
@@ -300,11 +308,13 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
       if (body.title !== undefined) {
         const title = String(body.title).replace(/<[^>]*>/g, "").trim();
         if (title.length < 2 || title.length > 100) throw tidakValid("Judul pengumuman harus 2–100 karakter.");
+        if (mengandungKataTerlarang(title)) throw tidakValid("Judul pengumuman memuat kata yang tidak boleh dipakai.");
         patch.title = title;
       }
       if (body.body !== undefined) {
         const text = String(body.body).replace(/<[^>]*>/g, "").trim();
         if (text.length < 1 || text.length > 2000) throw tidakValid("Isi pengumuman harus 1–2000 karakter.");
+        if (mengandungKataTerlarang(text)) throw tidakValid("Isi pengumuman memuat kata yang tidak boleh dipakai.");
         patch.body = text;
       }
       if (body.pinned !== undefined) {

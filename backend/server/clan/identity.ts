@@ -6,6 +6,7 @@ import type { KonteksClan, PenanganRute } from "./types.ts";
 import {
   cekRpcOk,
   enc,
+  mengandungKataTerlarang,
   validasiNamaClan,
   validasiTagClan,
   wajibLogin,
@@ -97,6 +98,7 @@ export const penanganIdentitas: PenanganRute = async (k: KonteksClan) => {
       const body = await deps.readBody();
       const text = String(body.text ?? "").replace(/<[^>]*>/g, "").trim();
       if (text.length > 1000) throw tidakValid("Papan pengumuman maksimal 1000 karakter.");
+      if (mengandungKataTerlarang(text)) throw tidakValid("Papan pengumuman memuat kata yang tidak boleh dipakai.");
       const pinned = body.pinned === undefined ? null : body.pinned === true;
       const res = cekRpcOk(
         await deps.rpcJson("kyora_clan_set_bulletin", {

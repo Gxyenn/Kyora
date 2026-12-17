@@ -78,17 +78,25 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
     if (path === "/clan/list" && method === "GET") {
       const limit = parseLimit(q, 20, 50);
       const cursor = decodeCursor(q.get("cursor"));
-      const tipe = (q.get("membership_type") ?? "").trim();
+      const tipe = (q.get("join_policy") ?? q.get("membership_type") ?? "").trim();
       const section = (q.get("section") ?? "").trim();
       const sort = (q.get("sort") ?? "new").trim();
       const search = (q.get("q") ?? "").trim();
 
       let filter = `status=eq.active`;
-      const tipeEfektif = tipe || (section === "open" ? "public" : "");
-      if (tipeEfektif) {
-        validasiTipeKeanggotaan(tipeEfektif);
-        filter += `&membership_type=eq.${enc(tipeEfektif)}`;
+      // Filter memakai join_policy (open/approval/invite) — nilai lama membership_type
+      // (public/approval/invite_only) tetap diterima agar klien lama tidak rusak.
+      let policy = "";
+      if (tipe) {
+        policy = tipe === "public" || tipe === "open" ? "open"
+          : tipe === "invite_only" || tipe === "invite" ? "invite"
+          : tipe === "approval" ? "approval"
+          : "";
+        if (!policy) validasiTipeKeanggotaan(tipe);
+      } else if (section === "open") {
+        policy = "open";
       }
+      if (policy) filter += `&join_policy=eq.${enc(policy)}`;
       if (section === "new") {
         const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
         filter += `&created_at=gte.${enc(since)}`;

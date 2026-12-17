@@ -50,8 +50,6 @@ export const MATRIKS_IZIN: Readonly<Record<RoleClan, readonly IzinClan[]>> = {
     "moderate_chat",
   ],
   vice: [
-    "edit_clan",
-    "edit_settings",
     "invite_member",
     "review_requests",
     "kick_member",

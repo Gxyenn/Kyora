@@ -8077,3 +8077,18 @@ GRANT EXECUTE ON FUNCTION public.kyora_clan_gacha_pull(TEXT, UUID, INTEGER) TO s
 
 NOTIFY pgrst, 'reload schema';
 
+
+-- ------------------------------------------------------------------------------------------------
+-- 20270110_kyora_clan_pengaturan_leader.sql
+-- Pengaturan clan hanya dapat diubah oleh Ketua (leader).
+-- ------------------------------------------------------------------------------------------------
+SELECT pg_advisory_xact_lock(20270110);
+DELETE FROM public.clan_role_permissions
+WHERE role = 'vice'
+  AND permission IN ('edit_clan', 'edit_settings');
+INSERT INTO public.clan_role_permissions (role, permission) VALUES
+  ('leader', 'edit_clan'),
+  ('leader', 'edit_settings')
+ON CONFLICT (role, permission) DO NOTHING;
+INSERT INTO kyora_infra.migrasi(nama) VALUES ('20270110_kyora_clan_pengaturan_leader.sql') ON CONFLICT DO NOTHING;
+NOTIFY pgrst, 'reload schema';

@@ -426,8 +426,9 @@ private fun ClanBerandaTab(
         api.getMyInvites().onSuccess { invites = it }
         api.getLeaderboard("level", "all").onSuccess { rekomendasi = it.take(3) }
         val tipe = when (filter) {
-            "open" -> "public"
+            "open" -> "open"
             "approval" -> "approval"
+            "invite" -> "invite"
             else -> ""
         }
         api.listClans(query.trim(), membershipType = tipe, sort = "new").onSuccess {
@@ -531,7 +532,7 @@ private fun ClanBerandaTab(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("all" to "Semua", "open" to "Terbuka", "approval" to "Persetujuan").forEach { (k, label) ->
+                    listOf("all" to "Semua", "open" to "Terbuka", "approval" to "Persetujuan", "invite" to "Undangan").forEach { (k, label) ->
                         ChipPilih(label, filter == k) { filter = k }
                     }
                 }
@@ -684,7 +685,14 @@ internal fun ClanDetailView(
             loading = false
         }
         api.getClanDetail(clanId).onSuccess { detail = it }
-        api.getMembers(clanId).onSuccess { members = it.items }
+        val semuaAnggota = mutableListOf<ClanMemberItem>()
+        var kursorAnggota: String? = null
+        do {
+            val hal = api.getMembers(clanId, kursorAnggota).getOrNull() ?: break
+            semuaAnggota += hal.items
+            members = semuaAnggota.distinctBy { it.userId }
+            kursorAnggota = hal.nextCursor
+        } while (kursorAnggota != null)
         api.getDonations(clanId, "").onSuccess { report ->
             kontribusiDonasi = report.items.associate { it.userId to it.totalDonated }
         }
@@ -732,14 +740,22 @@ internal fun ClanDetailView(
                     weeklyRank = p.weeklyRank,
                 )
 
-                if (!isMyClan && myData != null && myData.clan == null) {
-                    val d = detail
-                    val penuh = p.clan.memberCount >= p.clan.maxMembers
-                    when {
+                val d = detail
+                val penuh = p.clan.memberCount >= p.clan.maxMembers
+                if (isMyClan) {
+                    TombolPilLebar(
+                        if (myData?.role == "leader") "Kamu Ketua clan ini" else "Kamu anggota clan ini",
+                        ClanIcons.ClanCrestActive,
+                        aktif = false,
+                    ) { }
+                } else if (myData != null) {
+                    if (myData.clan != null) {
+                        TombolPilLebar("Kamu sudah tergabung di clan lain", ClanIcons.InviteLock, aktif = false) { }
+                    } else when {
                         d == null -> Unit
                         d.isMember -> TombolPilLebar("Kamu anggota clan ini", ClanIcons.ClanCrestActive, aktif = false) { }
                         d.pendingRequestId != null -> {
-                            TombolPilLebar("Menunggu persetujuan (batalkan)", ClanIcons.JoinGate, aktif = false) {
+                            TombolPilLebar("Menunggu persetujuan (batalkan)", ClanIcons.JoinGate) {
                                 aksi("Permintaan dibatalkan") { api.cancelJoinRequest(d.pendingRequestId) }
                             }
                         }
@@ -757,7 +773,7 @@ internal fun ClanDetailView(
                                 }
                             }
                         }
-                        penuh -> TombolPilLebar("Minta gabung", ClanIcons.JoinGate, aktif = false) { }
+                        penuh -> TombolPilLebar("Clan penuh", ClanIcons.JoinGate, aktif = false) { }
                         p.clan.joinPolicy == "open" -> TombolPilLebar("Gabung Clan", ClanIcons.JoinGate) {
                             aksi("Berhasil bergabung") { api.joinClan(clanId) }
                         }
@@ -766,7 +782,7 @@ internal fun ClanDetailView(
                         }
                         else -> TombolPilLebar("Clan undangan — minta diundang", ClanIcons.InviteLock, aktif = false) { }
                     }
-                    if (penuh) {
+                    if (!isMyClan && myData.clan == null && penuh) {
                         BannerInfoClan("Clan ini sudah penuh.")
                     }
                 }
@@ -787,7 +803,7 @@ internal fun ClanDetailView(
                     if (urut.isEmpty()) {
                         Text("Belum ada anggota.", color = KyoraMutedForeground, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp))
                     } else {
-                        urut.take(50).forEach { m ->
+                        urut.forEach { m ->
                             val k = kontribusiInfo[m.userId]
                             BarisAnggotaClan(
                                 member = m,
@@ -806,21 +822,10 @@ internal fun ClanDetailView(
                     }
                 }
 
-                // Informasi clan
-                DetailKartu("Informasi Clan", ClanIcons.ClanCrestActive) {
-                    DetailBaris("Status", if (p.clan.status == "active") "Aktif" else p.clan.status)
-                    DetailBaris("Level clan", "Level ${p.progression.level}")
-                    DetailBaris("Anggota", "${p.memberCount}/${p.clan.maxMembers}")
-                    DetailBaris("Saldo kas", "${p.wallet.balance} Kyrstal")
-                    DetailBaris("Kebijakan join", when (p.clan.joinPolicy) {
-                        "approval" -> "Persetujuan"
-                        "invite" -> "Undangan"
-                        else -> "Terbuka"
-                    })
-                    DetailBaris("Level minimal", "Lv.${p.clan.minLevel}")
-                    if (p.clan.bulletinText.isNotBlank()) {
-                        Text("Papan pengumuman", color = KyoraMutedForeground, fontSize = 11.sp)
-                        Text(p.clan.bulletinText, color = KyoraForeground, fontSize = 12.sp)
+                // Pengumuman clan (tanpa tabel informasi terpisah)
+                if (p.clan.bulletinText.isNotBlank()) {
+                    DetailKartu("Papan Pengumuman", ClanIcons.AnnouncementMegaphone) {
+                        Text(p.clan.bulletinText, color = KyoraForeground, fontSize = 12.5.sp, lineHeight = 18.sp)
                     }
                 }
 
@@ -899,14 +904,13 @@ internal fun ClanDetailView(
                     }
                 }
 
-                // Pengaturan
+                // Pengaturan — hanya Ketua clan yang dapat mengubahnya
                 DetailKartu("Pengaturan", ClanIcons.LevelOrbit) {
-                    val bisaAtur = perms.any { it == "edit_clan" || it == "edit_settings" || it == "review_requests" || it == "invite_member" }
-                    if (bisaAtur) {
-                        Text("Ubah profil, kebijakan join, level minimal, undangan, dan permintaan bergabung sesuai role-mu.", color = KyoraMutedForeground, fontSize = 12.sp)
+                    if (isMyClan && myData?.role == "leader") {
+                        Text("Ubah profil, kebijakan join, level minimal, pengumuman, dan pengaturan clan lainnya.", color = KyoraMutedForeground, fontSize = 12.sp)
                         TombolKecil("Buka Pengaturan Clan", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) { panel = PanelClan.PENGATURAN }
                     } else {
-                        Text("Pengaturan clan hanya dapat diubah oleh pengurus sesuai hak akses role.", color = KyoraMutedForeground, fontSize = 12.sp)
+                        Text("Pengaturan clan hanya dapat diubah oleh Ketua clan.", color = KyoraMutedForeground, fontSize = 12.sp)
                     }
                 }
 

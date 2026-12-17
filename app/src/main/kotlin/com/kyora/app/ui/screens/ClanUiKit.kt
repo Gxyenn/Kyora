@@ -33,8 +33,13 @@ import coil.compose.AsyncImage
 import com.kyora.app.data.ClanLevelItem
 import com.kyora.app.data.ClanMemberItem
 import com.kyora.app.data.ClanSummary
+import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.Icon
+import com.kyora.app.ui.components.LencanaPeran
+import com.kyora.app.ui.components.NamaBercentang
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.kodeBingkaiUntuk
+import com.kyora.app.ui.components.warnaCentang
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
@@ -379,7 +384,9 @@ internal fun BarisClanPeringkat(
                 TagBadgeGlow(tag, warna)
             }
             Text(sub, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(teksAksen, color = ClanUngu, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (teksAksen.isNotBlank()) {
+                Text(teksAksen, color = ClanUngu, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -405,24 +412,36 @@ internal fun BarisAnggotaClan(
     ) {
         Box(
             Modifier
-                .size(50.dp)
+                .size(54.dp)
                 .clip(CircleShape)
                 .background(ClanUngu.copy(alpha = 0.55f))
                 .padding(2.dp),
             contentAlignment = Alignment.Center,
         ) {
-            UserAvatar(name = member.name, avatarUrl = member.avatarUrl, size = 44.dp, userId = member.userId, animasi = false)
+            UserAvatar(
+                name = member.name,
+                avatarUrl = member.avatarUrl,
+                size = 48.dp,
+                userId = member.userId,
+                frameStyle = kodeBingkaiUntuk(member.userId, member.avatarFrame),
+                animasi = false,
+            )
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    member.name,
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                val peranGlobal = UserRole.fromWire(member.userRole)
+                NamaBercentang(
+                    name = member.name,
+                    centang = warnaCentang(
+                        member.isDeveloper,
+                        peranGlobal,
+                        member.tag,
+                        member.devTagStyle,
+                        member.adminTagStyle,
+                        member.userId,
+                    ),
+                    fontSize = 14f,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (member.online) {
@@ -431,14 +450,27 @@ internal fun BarisAnggotaClan(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RoleBadgeChip(member.role)
-                Text(
-                    "${formatRupiah(weeklyXp)} EXP minggu ini · total ${formatRupiah(totalXp)}",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                LencanaPeran(
+                    isOwner = member.isDeveloper,
+                    role = UserRole.fromWire(member.userRole),
+                    tag = member.tag,
+                    devTagStyle = member.devTagStyle,
+                    adminTagStyle = member.adminTagStyle,
+                    fontSize = 9.5f,
+                    userId = member.userId,
+                    jarakAwal = 0.dp,
+                    levelRank = member.levelRank,
+                    donorRank = member.donorRank,
+                    giveawayRank = member.giveawayRank,
                 )
             }
+            Text(
+                "${formatRupiah(weeklyXp)} EXP minggu ini · total ${formatRupiah(totalXp)}",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

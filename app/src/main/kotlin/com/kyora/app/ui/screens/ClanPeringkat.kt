@@ -45,19 +45,18 @@ internal fun PapanClan(
     api: ClanApi,
     onSelectClan: (String) -> Unit,
 ) {
-    var metric by remember { mutableStateOf("xp") }
-    var period by remember { mutableStateOf("all") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var season by remember { mutableStateOf<ClanSeasonInfo?>(null) }
     var items by remember { mutableStateOf<List<ClanLeaderboardItem>>(emptyList()) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(metric, period, reloadKey) {
+    LaunchedEffect(reloadKey) {
         loading = true
         error = null
         api.getSeasons().onSuccess { season = it }
-        api.getLeaderboard(metric, period).onSuccess {
+        // Papan peringkat clan selalu menampilkan keseluruhan (tanpa filter metrik/periode).
+        api.getLeaderboard("xp", "all").onSuccess {
             items = it
             loading = false
         }.onFailure {
@@ -91,44 +90,6 @@ internal fun PapanClan(
             }
         }
 
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("xp" to "XP", "level" to "Level", "activity" to "Aktivitas").forEach { (k, label) ->
-                    val aktif = metric == k
-                    Text(
-                        label,
-                        color = if (aktif) Color.White else KyoraMutedForeground,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (aktif) ClanUnguPenuh else ClanKaca)
-                            .kyoraClickable { metric = k }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("weekly" to "Mingguan", "monthly" to "Bulanan", "all" to "Keseluruhan").forEach { (k, label) ->
-                    val aktif = period == k
-                    Text(
-                        label,
-                        color = if (aktif) KyoraPrimary else KyoraMutedForeground,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (aktif) KyoraPrimary.copy(alpha = 0.18f) else ClanKaca)
-                            .kyoraClickable { period = k }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-        }
-
         when {
             loading -> item { ClanSkeletonList(5) }
             error != null -> item {
@@ -153,18 +114,12 @@ internal fun PapanClan(
                     logoUrl = row.logoUrl,
                     tag = row.tag,
                     nama = row.name,
-                    sub = "Lv ${row.level} · ${row.memberCount} anggota · ${formatRupiah(row.totalXp)} EXP total",
-                    teksAksen = nilaiClan(metric, row),
+                    sub = "Lv ${row.level} · ${row.memberCount} anggota",
+                    teksAksen = "",
                     aksenId = row.clanId,
                     onClick = { onSelectClan(row.clanId) },
                 )
             }
         }
     }
-}
-
-private fun nilaiClan(metric: String, c: ClanLeaderboardItem): String = when (metric) {
-    "level" -> "Lv.${c.level}"
-    "activity" -> "${formatRupiah(c.score)} aktivitas"
-    else -> "${formatRupiah(c.score)} EXP"
 }

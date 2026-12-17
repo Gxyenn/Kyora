@@ -353,11 +353,11 @@ object ClanIcons {
 @Composable
 fun RoleBadgeChip(role: String, modifier: Modifier = Modifier) {
     val (label, icon, tint) = when (role.lowercase()) {
-        "leader" -> Triple("Leader", ClanIcons.RoleLeader, Color(0xFFF5C451))
-        "vice" -> Triple("Vice", ClanIcons.RoleVice, Color(0xFFA78BFA))
-        "admiral" -> Triple("Admiral", ClanIcons.RoleAdmiral, Color(0xFF38BDF8))
-        "officer" -> Triple("Officer", ClanIcons.RoleOfficer, Color(0xFF34D399))
-        else -> Triple("Member", ClanIcons.RoleMember, Color(0xFF94A3B8))
+        "leader" -> Triple("Ketua", ClanIcons.RoleLeader, Color(0xFFF5C451))
+        "vice" -> Triple("Wakil", ClanIcons.RoleVice, Color(0xFFA78BFA))
+        "admiral" -> Triple("Laksamana", ClanIcons.RoleAdmiral, Color(0xFF38BDF8))
+        "officer" -> Triple("Perwira", ClanIcons.RoleOfficer, Color(0xFF34D399))
+        else -> Triple("Anggota", ClanIcons.RoleMember, Color(0xFF94A3B8))
     }
     Row(
         modifier = modifier
