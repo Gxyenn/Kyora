@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.kyora.app.data.ClanSummary
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.kyoraClickable
