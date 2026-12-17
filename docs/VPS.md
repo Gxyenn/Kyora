@@ -132,7 +132,9 @@ Daftar paket di backend (`PREMIUM_PACKAGES`), tabel `public.packages` (migrasi
 | 6 Bulan | 180 hari | Rp45.000 | 10.000 |
 | 1 Tahun | 365 hari | Rp65.000 | 20.000 |
 
-Giveaway: 1 hari Premium = 3 level untuk pemberi (3.000 XP, 150 Kyrstal) tiap ada yang klaim.
+Giveaway: 1 hari Premium = 3 level untuk pemberi (3.000 XP, 120 Kyrstal) tiap ada yang klaim.
+
+Hadiah level diatur di `./panel.sh` → Premium & Gift → **Hadiah naik level** (hanya dua angka): Kyrstal per level (bawaan 40, sama untuk tonton dan gift) dan level pemberi per 1 hari Premium (bawaan 3).
 
 ## Limit gift & klaim Premium (menu **Limit & Reset**)
 

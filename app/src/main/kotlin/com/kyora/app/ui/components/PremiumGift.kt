@@ -600,7 +600,7 @@ fun DialogGift(
                 ) {
                     if (h > 0 && n > 0) {
                         BarisRingkas(if (langsung) "Penerima dapat" else "Tiap penerima dapat", "$h hari")
-                        if (!langsung) BarisRingkas("Bonus XP untukmu tiap klaim", labelBonusGift(h))
+                        if (!langsung) BarisRingkas("Bonus XP untukmu tiap klaim", labelBonusGift(h, XpStore.xpGiftPerHari))
                         BarisRingkas(namaPotongan, "$potongan hari")
                         BarisRingkas("Total dipotong dari Premium-mu", "$total hari")
                         Text(

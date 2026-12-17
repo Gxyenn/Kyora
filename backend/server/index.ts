@@ -94,7 +94,7 @@ const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
 
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
-const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter", "donation", "gift_limits"]);
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter", "donation", "gift_limits", "reward_level"]);
 
 /** Kunci pengaturan yang hanya boleh diubah Developer (sensitif). */
 const SETTING_KEYS_DEV = new Set(["maintenance", "avatar_icons", "update"]);
@@ -718,10 +718,10 @@ let skemaXpSiap: Promise<void> | null = null;
 /* ---------------------------------------------------------------------- Kyrstal ---- */
 /**
  * **Kyrstal** — mata uang Kyora (bentuk permata) untuk gacha Border (bingkai foto profil).
- * Didapat dari: (1) menonton — 100 Kyrstal tiap 1 level (1.000 XP tontonan), Premium otomatis
+ * Didapat dari: (1) menonton — 40 Kyrstal (bawaan, bisa diatur di Panel) tiap 1 level (1.000 XP tontonan), Premium otomatis
  * 3× karena XP-nya 3×; (2) membeli Premium — bonus tetap per paket ([BONUS_KYRSTAL_PREMIUM]).
- * XP dari gift/giveaway menghasilkan Kyrstal lebih kecil: [KYRSTAL_PER_LEVEL_GIFT] per level yang didapat
- * PEMBERI (1 hari Premium = 3 level), lihat `tambahXpGift`.
+ * XP dari gift/giveaway memberi Kyrstal per level yang SAMA dengan tontonan, untuk level yang didapat
+ * PEMBERI (bawaan 1 hari Premium = 3 level, bisa diatur di Panel), lihat `tambahXpGift`.
  */
 const SKEMA_KYRSTAL = `
 SELECT pg_advisory_xact_lock(20261214);
@@ -772,9 +772,7 @@ function siapkanSkemaKyrstal(): Promise<void> {
   return skemaKyrstalSiap;
 }
 
-const KYRSTAL_PER_1000_XP = 100;
-/** Kyrstal untuk PEMBERI gift/giveaway tiap 1 level (1.000 XP) dari bonus XP gift; lebih kecil dari tontonan (100). */
-const KYRSTAL_PER_LEVEL_GIFT = 50;
+const KYRSTAL_PER_1000_XP = 40; // bawaan; bisa diubah lewat Panel (app_settings.reward_level)
 const KYRSTAL_PER_HARI_PREMIUM = 20; // hanya untuk APK lama; bonus sebenarnya: BONUS_KYRSTAL_PREMIUM
 /** Bonus Kyrstal membeli Premium, menurut lama paket (hari). Gift/giveaway tidak dapat. */
 const BONUS_KYRSTAL_PREMIUM: Array<[number, number]> = [
@@ -1488,6 +1486,34 @@ function premiumAktifDari(v: unknown): boolean {
 /** Bonus XP untuk PEMBERI gift/giveaway: tiap 1 hari Premium yang diberikan = 3 level (1.000 XP per level) = 3.000 XP. */
 const XP_GIFT_PER_HARI = 3000;
 
+/**
+ * Hadiah naik level yang bisa diatur dari Panel (menu Setelan → Hadiah level), disimpan di
+ * `app_settings.reward_level`. Hanya DUA angka:
+ *  • `kyrstal_per_level` — Kyrstal tiap naik 1 level, berlaku sama untuk tontonan DAN gift. Bawaan 40.
+ *  • `level_per_hari_gift` — level yang didapat PEMBERI tiap 1 hari Premium yang diberikan. Bawaan 3.
+ */
+interface HadiahLevel {
+  kyrstalPerLevel: number;
+  levelPerHariGift: number;
+}
+let cacheHadiahLevel: { at: number; nilai: HadiahLevel } | null = null;
+async function hadiahLevel(): Promise<HadiahLevel> {
+  if (cacheHadiahLevel && Date.now() - cacheHadiahLevel.at < 15_000) return cacheHadiahLevel.nilai;
+  let v: Record<string, unknown> = {};
+  try {
+    const r = await rows("app_settings?select=value&key=eq.reward_level&limit=1");
+    v = (r[0]?.value && typeof r[0].value === "object" ? r[0].value : {}) as Record<string, unknown>;
+  } catch (e) {
+    console.warn("[kyora] reward_level tidak terbaca, memakai bawaan:", (e as Error).message);
+  }
+  const nilai: HadiahLevel = {
+    kyrstalPerLevel: angkaKisaran(v.kyrstal_per_level, KYRSTAL_PER_1000_XP, 0, 100_000),
+    levelPerHariGift: angkaKisaran(v.level_per_hari_gift, XP_GIFT_PER_HARI / 1000, 0, 100),
+  };
+  cacheHadiahLevel = { at: Date.now(), nilai };
+  return nilai;
+}
+
 // deno-lint-ignore no-explicit-any
 async function dbGift<T>(kerja: (tx: any) => Promise<T>): Promise<T> {
   const db = postgres(Deno.env.get("KYORA_DB_URL")!, { max: 1, prepare: false });
@@ -1808,12 +1834,13 @@ async function tambahPremiumKlaim(userId: string, menit: number, maksHari: numbe
 
 /**
  * Beri bonus XP gift/giveaway ke akun PEMBERI: [hari] × 3.000 XP (= hari × 3 level), plus Kyrstal
- * [KYRSTAL_PER_LEVEL_GIFT] per level itu.
+ * `kyrstal_per_level` per level itu (sama dengan tontonan).
  * Penambahan atomik (INSERT … ON CONFLICT); `updated_at` sengaja tidak disentuh supaya
  * perhitungan detik tontonan di `kyora_add_xp` tidak terganggu.
  */
 async function tambahXpGift(userId: string, hari: number): Promise<number> {
-  const xp = Math.max(0, Math.floor(hari)) * XP_GIFT_PER_HARI;
+  const hadiah = await hadiahLevel();
+  const xp = Math.max(0, Math.floor(hari)) * hadiah.levelPerHariGift * 1000;
   if (xp <= 0) return 0;
   await siapkanSkemaXp();
   await dbGift((tx) =>
@@ -1822,9 +1849,9 @@ async function tambahXpGift(userId: string, hari: number): Promise<number> {
       VALUES (${userId}, ${xp}, now() - interval '1 hour')
       ON CONFLICT (user_id) DO UPDATE SET xp = public.user_xp.xp + EXCLUDED.xp`
   );
-  // Level naik dari gift ikut memberi Kyrstal (1 hari = 3 level = 150 Kyrstal). Kegagalan hanya dicatat:
+  // Level naik dari gift ikut memberi Kyrstal (jumlahnya dari setelan reward_level). Kegagalan hanya dicatat:
   // gift & XP-nya sudah berhasil dan tidak boleh ikut gagal.
-  const kyrstal = Math.floor(xp / 1000) * KYRSTAL_PER_LEVEL_GIFT;
+  const kyrstal = Math.floor(xp / 1000) * hadiah.kyrstalPerLevel;
   if (kyrstal > 0) {
     await tambahKyrstal(userId, kyrstal).catch((e) =>
       console.error("[kyora] Kyrstal gift gagal:", (e as Error).message)
@@ -7532,7 +7559,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         pity_maks: PITY_EPIC,
         pity_sisa: Math.max(PITY_EPIC - pity, 0),
         terpasang: String(u?.avatar_frame ?? ""),
-        per_level: KYRSTAL_PER_1000_XP,
+        per_level: (await hadiahLevel()).kyrstalPerLevel,
         premium_per_hari: KYRSTAL_PER_HARI_PREMIUM,
         peluang: PELUANG_BORDER.map(([r, p]) => ({ raritas: r, persen: Math.round(p * 10000) / 100, kembali: KEMBALI_DUPLIKAT_1, kembali_10: KEMBALI_DUPLIKAT_10 })),
         kolam: (Object.keys(KOLAM_BORDER) as RaritasBorder[]).flatMap((r) => [
@@ -7753,10 +7780,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           }).then(() => { total += bonus; gained += bonus; }).catch(() => {});
         }
       }
-      // Kyrstal: 100 per 1.000 XP tontonan (XP gift tidak ikut: hanya selisih di request ini).
+      // Kyrstal: `kyrstal_per_level` (bawaan 40) per 1.000 XP tontonan (XP gift tidak ikut: hanya selisih di request ini).
       let kyrstal = 0;
       if (gained > 0) {
-        kyrstal = Math.floor(total * KYRSTAL_PER_1000_XP / 1000) - Math.floor((total - gained) * KYRSTAL_PER_1000_XP / 1000);
+        const perLevel = (await hadiahLevel()).kyrstalPerLevel;
+        kyrstal = Math.floor(total * perLevel / 1000) - Math.floor((total - gained) * perLevel / 1000);
         if (kyrstal > 0) {
           await tambahKyrstal(me.sub, kyrstal).catch((e) => {
             kyrstal = 0;
@@ -9126,6 +9154,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // perubahan langsung berlaku tanpa menunggu.
       if (key === "chat_filter") lupakanCacheSaringan();
       if (key === "gift_limits") cacheBatasGift = null;
+      if (key === "reward_level") cacheHadiahLevel = null;
       const saved = await rows(`app_settings?select=key,value&key=eq.${enc(key)}`);
       return ok(saved[0] ?? { key, value });
     }
@@ -9570,6 +9599,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           `${batas.premiumMaksHari} hari.`
         : "";
       const sekarang = sekarangIso();
+      const hadiah = await hadiahLevel();
       const hasil: Record<string, unknown> = {};
       for (const g of daftar) {
         hasil[String(g.id)] = {
@@ -9596,7 +9626,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           limit_days: batas.klaimHari,
           reset_in_ms: msSampaiReset(batas.jendelaKlaimHari, batas.resetJam),
           fee_per_day: POTONGAN_GIFT_PER_HARI,
-          xp_per_day: XP_GIFT_PER_HARI,
+          xp_per_day: hadiah.levelPerHariGift * 1000,
+          kyrstal_per_level: hadiah.kyrstalPerLevel,
         };
       }
       return ok(hasil);

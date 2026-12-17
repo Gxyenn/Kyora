@@ -1097,11 +1097,47 @@ for nama,n in (("Limit",jg),):
   done
 }
 
+# ------------------------------------------------------- hadiah naik level ---
+# Hanya DUA angka, disimpan di app_settings.reward_level dan langsung berlaku (cache backend ≤15 dtk):
+#   kyrstal_per_level   — Kyrstal tiap naik 1 level; SAMA untuk tonton dan gift (bawaan 40).
+#   level_per_hari_gift — level yang didapat PEMBERI tiap 1 hari Premium yang diberikan (bawaan 3).
+hadiah_level() {
+  local r v kp lp baru catatan
+  while true; do
+    kp=40; lp=3; catatan=""
+    r="$(api GET /settings 2>/dev/null)" || r=""
+    v=""
+    if [ -n "$r" ]; then
+      v="$(printf '%s' "$r" | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin) or {}
+except Exception: sys.exit(0)
+g=d.get("reward_level") or {}
+if not isinstance(g,dict): g={}
+def n(k,b,mx):
+    try: x=int(g.get(k,b))
+    except Exception: x=b
+    return x if 0<=x<=mx else b
+print(n("kyrstal_per_level",40,100000), n("level_per_hari_gift",3,100))' 2>/dev/null)"
+    fi
+    if [[ "$v" =~ ^[0-9]+\ [0-9]+$ ]]; then read -r kp lp <<<"$v"; else catatan="  (setelan belum terbaca · memakai nilai bawaan)"; fi
+    pilih "$(printf 'Hadiah naik level\n  Angka di kanan = nilai sekarang%s' "$catatan")" \
+        "Kyrstal tiap naik 1 level (tonton & gift) · ${kp}" \
+        "Level untuk pemberi tiap 1 hari Premium · ${lp}" || return 0
+    case "$PILIH" in
+      0) tanya_angka baru "Kyrstal tiap naik 1 level" "Berlaku sama untuk tonton dan gift/giveaway. Bawaan 40. 0 = tanpa Kyrstal." 0 100000 || { jeda; continue; }
+         setelan reward_level "kyrstal_per_level:=$baru" ;;
+      1) tanya_angka baru "Level yang didapat pemberi per 1 hari Premium" "Tiap hari Premium yang diberikan lewat giveaway. Bawaan 3. 0 = tanpa bonus level." 0 100 || { jeda; continue; }
+         setelan reward_level "level_per_hari_gift:=$baru" ;;
+    esac
+    jeda
+  done
+}
+
 menu_premium() {
   while pilih "Premium & Gift" "Gift Premium ke satu pengguna" "Gift Premium ke SEMUA pengguna" \
       "Giveaway klaim di Chat Global" "Daftar pelanggan Premium" \
       "Pengajuan Premium (setujui/tolak)" "Riwayat transaksi" "Ganti / unggah QRIS" \
-      "Limit & Reset klaim" "Gift Kyrstal"; do
+      "Limit & Reset klaim" "Gift Kyrstal" "Hadiah naik level (Kyrstal & level gift)"; do
     case "$PILIH" in
       0) cari_pengguna || continue; beri_premium; jeda ;;
       1) gift_semua; jeda ;;
@@ -1112,6 +1148,7 @@ menu_premium() {
       6) qris; jeda ;;
       7) limit_gift ;;
       8) gift_kyrstal ;;
+      9) hadiah_level ;;
     esac
   done
 }

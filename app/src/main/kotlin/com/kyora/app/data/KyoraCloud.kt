@@ -504,7 +504,7 @@ class KyoraCloud {
             pitySisa = o.optInt("pity_sisa"),
             pityMaks = o.optInt("pity_maks", 30),
             terpasang = o.optString("terpasang"),
-            perLevel = o.optInt("per_level", 100),
+            perLevel = o.optInt("per_level", 40).also { XpStore.kyrstalPerLevel = it },
             premiumPerHari = o.optInt("premium_per_hari", 20),
             peluang = (0 until (peluang?.length() ?: 0)).mapNotNull { i ->
                 val p = peluang?.optJSONObject(i) ?: return@mapNotNull null
@@ -1342,6 +1342,7 @@ class KyoraCloud {
         val data = call("GET", "/premium/gift?ids=${enc(ids.joinToString(","))}").optJSONObject("data")
         val hasil = ids.mapNotNull { id ->
             val o = data?.optJSONObject(id) ?: return@mapNotNull null
+            if (o.has("kyrstal_per_level")) XpStore.kyrstalPerLevel = o.optInt("kyrstal_per_level")
             val sisa = o.optLong("claim_in_ms")
             id to StatusGift(
                 days = o.optInt("days"),
@@ -1359,6 +1360,7 @@ class KyoraCloud {
                 bukaPada = if (sisa > 0) System.currentTimeMillis() + sisa else 0L,
             )
         }.toMap()
+        hasil.values.firstOrNull()?.let { XpStore.xpGiftPerHari = it.xpPerHari }
         com.kyora.app.data.StatusGiftCache.peta.putAll(hasil)
         hasil
     }
