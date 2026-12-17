@@ -28,34 +28,50 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
       if (!mem.length) throw dilarang("Hanya anggota clan yang bisa membuka gacha clan.");
 
-      const [catalog, inventory, equipped, pity, history] = await Promise.all([
+      const [catalog, inventory, equipped, pity, history, settingsRows] = await Promise.all([
         deps.rows(`clan_gacha_items?select=*&is_active=eq.true&order=rarity.asc,kind.asc,name.asc&limit=200`),
         deps.rows(`clan_gacha_inventory?select=*&clan_id=eq.${enc(clanId)}&limit=200`),
         deps.rows(`clan_gacha_equipped?select=*&clan_id=eq.${enc(clanId)}&limit=10`),
         deps.rows(`clan_gacha_pity?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_gacha_history?select=*&clan_id=eq.${enc(clanId)}&order=created_at.desc,id.desc&limit=30`),
+        deps.rows(`clan_admin_settings?select=gacha_cost_single,gacha_cost_ten,pity_legendary,pity_mythic&id=eq.1&limit=1`),
       ]);
+      const settings = settingsRows[0] ?? {};
       // deno-lint-ignore no-explicit-any
       const ownedSet = new Set(inventory.map((o: any) => String(o.item_id)));
       // deno-lint-ignore no-explicit-any
       const equippedMap = new Map(equipped.map((e: any) => [String(e.kind), String(e.item_id)]));
       // deno-lint-ignore no-explicit-any
       const itemMap = new Map(catalog.map((c: any) => [String(c.id), c]));
-      // Hitung peluang per item dari rate rarity dibagi jumlah item aktif pada rarity itu.
-      const rates = { C: 60, R: 25, E: 10, L: 4, M: 1 } as Record<string, number>;
+      // Rate dasar per rarity; hanya rarity yang punya item aktif yang dihitung, lalu
+      // dinormalisasi ke 100% — sama dengan kyora_clan_gacha_rarity_available di SQL.
+      const baseRates: Record<string, number> = { C: 60, R: 25, E: 10, L: 4, M: 1 };
       const jumlahRarity: Record<string, number> = {};
+      const bobotRarity: Record<string, number> = {};
       // deno-lint-ignore no-explicit-any
       for (const c of catalog as any[]) {
         const r = String(c.rarity);
         jumlahRarity[r] = (jumlahRarity[r] ?? 0) + 1;
+        bobotRarity[r] = (bobotRarity[r] ?? 0) + Math.max(1, Number(c.weight ?? 1));
+      }
+      const totalRate = Object.keys(baseRates).reduce(
+        (n, r) => n + (jumlahRarity[r] ? baseRates[r] : 0),
+        0,
+      );
+      const rates: Record<string, number> = {};
+      for (const r of Object.keys(baseRates)) {
+        rates[r] = jumlahRarity[r] && totalRate > 0
+          ? Math.round((baseRates[r] / totalRate) * 100 * 10000) / 10000
+          : 0;
       }
       // deno-lint-ignore no-explicit-any
       const items = catalog.map((c: any) => {
         const r = String(c.rarity);
-        const chance = (rates[r] ?? 0) / Math.max(1, jumlahRarity[r] ?? 1);
+        const w = Math.max(1, Number(c.weight ?? 1));
+        const chance = (rates[r] ?? 0) * (w / Math.max(1, bobotRarity[r] ?? 1));
         return {
           ...c,
-          weight: Number(c.weight ?? 1),
+          weight: w,
           icon: String(c.icon ?? (c.kind === "warna" ? "warna" : "perisai")),
           chance_percent: Math.round(chance * 10000) / 10000,
           owned: ownedSet.has(String(c.id)),
@@ -80,7 +96,14 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
         pity: pity[0] ?? { pulls_since_legendary: 0, pulls_since_mythic: 0, total_pulls: 0 },
         history: historyLengkap,
         rates,
-        costs: { single: 100, ten: 900 },
+        costs: {
+          single: Number(settings.gacha_cost_single ?? 100),
+          ten: Number(settings.gacha_cost_ten ?? 900),
+        },
+        pity_config: {
+          legendary: Number(settings.pity_legendary ?? 50),
+          mythic: Number(settings.pity_mythic ?? 100),
+        },
         refunds: { C: 10, R: 25, E: 60, L: 150, M: 400 },
       });
     }

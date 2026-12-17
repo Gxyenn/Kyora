@@ -258,7 +258,7 @@ internal fun GachaClanContent(
                         ChipPilih(label, rarityFilter == k) { rarityFilter = k }
                     }
                 }
-                Text("Katalog item aktif (${g.items.count { rarityFilter.isBlank() || it.rarity == rarityFilter }} item). Peluang tiap item = rate rarity dibagi jumlah item rarity.", color = KyoraMutedForeground, fontSize = 11.sp)
+                Text("Katalog item aktif (${g.items.count { rarityFilter.isBlank() || it.rarity == rarityFilter }} item). Peluang tiap item dihitung server dari rate rarity dan bobot item.", color = KyoraMutedForeground, fontSize = 11.sp)
                 val katalog = g.items.filter { rarityFilter.isBlank() || it.rarity == rarityFilter }
                 katalog.forEach { item ->
                     val warna = warnaRarity(item.rarity)

@@ -226,10 +226,10 @@ data class ClanGachaInfo(
     val items: List<ClanGachaItem>,
     val pity: ClanGachaPity,
     val history: List<ClanGachaHistoryItem>,
-    val rates: Map<String, Int> = mapOf("C" to 60, "R" to 25, "E" to 10, "L" to 4, "M" to 1),
-    val refunds: Map<String, Long> = mapOf("C" to 10L, "R" to 25L, "E" to 60L, "L" to 150L, "M" to 400L),
-    val costSingle: Long = 100,
-    val costTen: Long = 900,
+    val rates: Map<String, Int> = emptyMap(),
+    val refunds: Map<String, Long> = emptyMap(),
+    val costSingle: Long = 0,
+    val costTen: Long = 0,
 )
 
 data class ClanGachaResultItem(

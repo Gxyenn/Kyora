@@ -76,7 +76,10 @@ Deno.test("role & peringkat sama dengan seed clan_roles di migrasi", async () =>
 Deno.test("matriks izin TypeScript sama dengan seed clan_role_permissions di migrasi tahap 2", async () => {
   const sql = await Deno.readTextFile(new URL("../../migrations/20261223_kyora_clan_tahap2.sql", import.meta.url));
   const blok = sql.match(/INSERT INTO public\.clan_role_permissions[\s\S]*?ON CONFLICT/)?.[0] ?? "";
-  const pairs = [...blok.matchAll(/\('(\w+)',\s*'([a-z_]+)'\)/g)].map((m) => `${m[1]}:${m[2]}`);
+  // 20270110 mencabut edit_clan/edit_settings dari vice — ikuti keadaan terbaru.
+  const pairs = [...blok.matchAll(/\('(\w+)',\s*'([a-z_]+)'\)/g)]
+    .map((m) => `${m[1]}:${m[2]}`)
+    .filter((p) => !["vice:edit_clan", "vice:edit_settings"].includes(p));
   const tsPairs: string[] = [];
   for (const r of ROLE_CLAN) {
     for (const p of MATRIKS_IZIN[r]) tsPairs.push(`${r}:${p}`);
@@ -293,7 +296,7 @@ Deno.test("Fase 1: daftar clan mendukung section dan sort", async () => {
   });
   assert(r !== null);
   assertEquals(r.status, 200);
-  assert(pathDipakai.includes("membership_type=eq.public"), pathDipakai);
+  assert(pathDipakai.includes("join_policy=eq.open"), pathDipakai);
   assert(pathDipakai.includes("order=name.asc,id.asc"), pathDipakai);
 });
 
@@ -368,6 +371,7 @@ Deno.test("Fase 3: gacha pull tervalidasi dan memanggil RPC server", async () =>
   const r400 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha/pull", "POST", buatDeps({
     user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
     body: { count: 3 },
+    rowsFn: (p) => p.startsWith("clan_members?") ? Promise.resolve([{ role: "leader" }]) : Promise.resolve([]),
   })));
   assert(r400 !== null);
   assertEquals(r400.status, 400);
@@ -376,6 +380,7 @@ Deno.test("Fase 3: gacha pull tervalidasi dan memanggil RPC server", async () =>
   const r200 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha/pull", "POST", buatDeps({
     user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
     body: { count: 10 },
+    rowsFn: (p) => p.startsWith("clan_members?") ? Promise.resolve([{ role: "leader" }]) : Promise.resolve([]),
     rpcFn: (name, p) => {
       assertEquals(name, "kyora_clan_gacha_pull");
       payload = p;
@@ -389,6 +394,7 @@ Deno.test("Fase 3: gacha pull tervalidasi dan memanggil RPC server", async () =>
   const r403 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha/pull", "POST", buatDeps({
     user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
     body: { count: 1 },
+    rowsFn: (p) => p.startsWith("clan_members?") ? Promise.resolve([{ role: "member" }]) : Promise.resolve([]),
     rpcFn: () => Promise.resolve({ ok: false, status: 403, error: "Hanya Leader atau Vice yang bisa membuka gacha clan." }),
   })));
   assert(r403 !== null);
@@ -414,7 +420,8 @@ Deno.test("Fase 3: katalog gacha publik, info gacha butuh anggota, dan tier badg
   assert(rInfo !== null);
   assertEquals(rInfo.status, 200);
   const info = await rInfo.json();
-  assertEquals(info.data.rates.M, 1);
+  // Katalog kosong -> tidak ada rarity tersedia, rate 0 (bukan rate hardcoded).
+  assertEquals(info.data.rates.M, 0);
   assertEquals(info.data.costs.ten, 900);
   assertEquals(info.data.refunds.M, 400);
 
@@ -668,4 +675,75 @@ Deno.test("Fase 6: config publik & riwayat gacha membawa nama item", async () =>
   const h = (await rHist.json()).data.items[0];
   assertEquals(h.item_name, "Emblem Biru Senja");
   assertEquals(h.icon, "perisai");
+});
+
+
+Deno.test("Audit gacha: rate dinormalisasi 100% dan peluang item mengikuti bobot", async () => {
+  const katalog = [
+    { id: "c1", kind: "emblem", rarity: "C", weight: 1, name: "C1" },
+    { id: "c2", kind: "emblem", rarity: "C", weight: 3, name: "C2" },
+    { id: "r1", kind: "emblem", rarity: "R", weight: 1, name: "R1" },
+    { id: "e1", kind: "emblem", rarity: "E", weight: 1, name: "E1" },
+    { id: "l1", kind: "emblem", rarity: "L", weight: 1, name: "L1" },
+    { id: "m1", kind: "emblem", rarity: "M", weight: 1, name: "M1" },
+  ];
+  const r = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]);
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ role: "member" }]);
+      if (p.startsWith("clan_gacha_items?")) return Promise.resolve(katalog);
+      return Promise.resolve([]);
+    },
+  })));
+  assert(r !== null);
+  const info = (await r.json()).data;
+  const total = ["C", "R", "E", "L", "M"].reduce((n, k) => n + Number(info.rates[k]), 0);
+  assertEquals(Math.round(total * 100) / 100, 100);
+  const c1 = info.items.find((i: { id: string }) => i.id === "c1");
+  const c2 = info.items.find((i: { id: string }) => i.id === "c2");
+  // C = 60% dibagi bobot 1:3 -> c1 15%, c2 45%.
+  assertEquals(c1.chance_percent, 15);
+  assertEquals(c2.chance_percent, 45);
+});
+
+Deno.test("Audit gacha: rarity tanpa item aktif tidak diberi rate dan total tetap 100%", async () => {
+  const katalog = [
+    { id: "c1", kind: "emblem", rarity: "C", weight: 1, name: "C1" },
+    { id: "r1", kind: "emblem", rarity: "R", weight: 1, name: "R1" },
+  ];
+  const r = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]);
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ role: "member" }]);
+      if (p.startsWith("clan_gacha_items?")) return Promise.resolve(katalog);
+      return Promise.resolve([]);
+    },
+  })));
+  assert(r !== null);
+  const info = (await r.json()).data;
+  assertEquals(info.rates.M, 0);
+  assertEquals(info.rates.L, 0);
+  assertEquals(info.rates.E, 0);
+  // 60/(60+25) = 70.5882%, 25/85 = 29.4118%
+  assertEquals(Math.round((info.rates.C + info.rates.R) * 100) / 100, 100);
+});
+
+Deno.test("Audit gacha: SQL tidak punya fallback lintas rarity dan memakai rarity tersedia", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20270111_kyora_clan_audit.sql", import.meta.url));
+  assert(sql.includes("kyora_clan_gacha_rarity_available"));
+  assert(!sql.includes("SELECT * INTO v_item FROM public.clan_gacha_items WHERE is_active = true ORDER BY random() LIMIT 1"));
+  assert(sql.includes("RAISE EXCEPTION 'Item gacha untuk rarity % tidak tersedia.'"));
+  assert(sql.includes("pg_advisory_xact_lock(hashtext('clan_donate:'"));
+});
+
+Deno.test("Audit: kurva XP SQL dan backend identik", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20261224_kyora_clan_tahap3.sql", import.meta.url));
+  assert(sql.includes("500::BIGINT * v_lvl * (v_lvl + 1)"));
+  for (const lvl of [1, 2, 3, 10, 20, 35, 50]) {
+    assertEquals(xpMinimalLevel(lvl), 500 * (lvl - 1) * lvl);
+    assertEquals(levelDariXp(xpMinimalLevel(lvl)), lvl);
+  }
+  assertEquals(levelDariXp(xpMinimalLevel(50) - 1), 49);
 });
