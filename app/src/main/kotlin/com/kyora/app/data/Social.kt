@@ -221,7 +221,7 @@ data class CommentAuthor(
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
 
     /** Nama untuk ruang publik (komentar, chat global): `[TAG] nama` bila punya clan. */
-    val namaDenganClan: String get() = if (clanTag.isNotBlank()) "[$clanTag] $displayName" else displayName
+    val namaDenganClan: String get() = displayName
 }
 
 /**
@@ -392,7 +392,17 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         donorRank = o.optInt("leader_donor_rank", 0),
         giveawayRank = o.optInt("leader_giveaway_rank", 0),
         clanTag = o.optString("clan_tag"),
-    )
+    ).also { penulis ->
+        LencanaClanStore.catat(
+            penulis.id,
+            if (penulis.clanTag.isBlank()) null else LencanaClan(
+                tag = penulis.clanTag,
+                tier = o.optString("clan_tier"),
+                warnaHex = o.optString("clan_color"),
+                emblem = o.optString("clan_emblem"),
+            ),
+        )
+    }
 }
 
 internal fun parseComment(o: JSONObject): Comment {

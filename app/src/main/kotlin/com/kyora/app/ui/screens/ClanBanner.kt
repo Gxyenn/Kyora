@@ -178,3 +178,31 @@ internal fun BannerClanProfil(
         }
     }
 }
+
+/**
+ * Badge clan kecil di samping nama (chat, komentar, daftar). Bentuk, warna, dan emblem
+ * mengikuti gaya yang dipasang ketua clan, jadi seluruh anggota tampil seragam.
+ */
+@Composable
+fun LencanaClanChip(lencana: com.kyora.app.data.LencanaClan, fontSize: Float = 9.5f) {
+    val warna = parseWarnaHex(lencana.warnaHex, KyoraPrimary)
+    val bentuk = lencana.emblem.ifBlank { lencana.tier.ifBlank { "bulat" } }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(warna.copy(alpha = 0.18f))
+            .padding(start = 4.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BentukBadgeClan(bentuk, warna, (fontSize + 4f).dp)
+        Spacer(Modifier.width(3.dp))
+        Text(
+            lencana.tag.uppercase(),
+            color = warna,
+            fontSize = fontSize.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}

@@ -746,9 +746,7 @@ fun GlobalChatScreen(
                         ChatBubble(
                             pesanId = m.id,
                             authorId = m.userId,
-                            authorName = if (dariAku && aku != null) {
-                                clanSaya?.clan?.tag?.takeIf { it.isNotBlank() }?.let { "[$it] ${aku.displayName}" } ?: aku.displayName
-                            } else m.author.namaDenganClan,
+                            authorName = if (dariAku && aku != null) aku.displayName else m.author.namaDenganClan,
                             authorAvatar = if (dariAku && aku != null) aku.avatarUrl else m.author.avatarUrl,
                             authorRole = if (dariAku && aku != null) aku.role else m.author.role,
                             authorTag = if (dariAku && aku != null) aku.tag else m.author.tag,

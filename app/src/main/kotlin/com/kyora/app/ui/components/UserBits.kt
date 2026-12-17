@@ -344,7 +344,8 @@ fun LencanaPeran(
     val premiumTambahan = false
     // Level dan/atau Giveaway: pemegang top 3 di kedua papan menampilkan dua tag berdampingan.
     val tagPeringkatSemua = daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif)
-    if (!peranTampil && !premiumTambahan && tagPeringkatSemua.isEmpty()) return
+    val lencanaClan = if (hanyaPeringkat) null else com.kyora.app.data.LencanaClanStore[userId]
+    if (!peranTampil && !premiumTambahan && tagPeringkatSemua.isEmpty() && lencanaClan == null) return
     // Susunan tetap DUA daftar ke bawah, supaya tidak acak-acakan:
     //   baris 1 → peran (DEVELOPER / MODERATOR / ADMIN) + PREMIUM
     //   baris 2 → tag peringkat (TOP LEVEL, TOP GIVEAWAY)
@@ -397,6 +398,9 @@ fun LencanaPeran(
                     )
                 }
             }
+        }
+        if (lencanaClan != null) {
+            com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = fontSize)
         }
         if (tagPeringkatSemua.isNotEmpty()) {
             Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {

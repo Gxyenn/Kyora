@@ -10,6 +10,7 @@
 import postgres from "npm:postgres@3.4.4";
 import { buatsqld } from "./turso.ts";
 import { tanganiRuteClan } from "./clan/index.ts";
+import { badgeTier, infoProgresXp } from "./clan/xp.ts";
 
 const KYORA_PUBLIC_URL = Deno.env.get("KYORA_PUBLIC_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("KYORA_SERVICE_KEY") ?? "";
@@ -4524,27 +4525,61 @@ function proksikanGambar(body: string): string {
 // Peta user_id -> [TAG] clan, disegarkan paling sering sekali per 60 detik (dua query kecil),
 // supaya pembentuk author komentar & chat global tetap sinkron dan tidak perlu join per baris.
 let tagClanPeta = new Map<string, string>();
+// Gaya badge clan per user: tier bentuk (dari level clan), warna & emblem gacha yang dipasang ketua.
+type BadgeClan = { tag: string; tier: string; color: string; emblem: string };
+let badgeClanPeta = new Map<string, BadgeClan>();
 let tagClanKadaluarsa = 0;
 async function segarkanTagClan(): Promise<void> {
   if (Date.now() < tagClanKadaluarsa) return;
   tagClanKadaluarsa = Date.now() + 60_000;
   try {
-    const [anggota, clans] = await Promise.all([
+    const [anggota, clans, prog, dipasang, itemGacha] = await Promise.all([
       rows("clan_members?select=user_id,clan_id&limit=20000"),
       rows("clans?select=id,tag&status=eq.active&limit=5000"),
+      rows("clan_progression?select=clan_id,xp&limit=5000").catch(() => []),
+      rows("clan_gacha_equipped?select=clan_id,kind,item_id&limit=10000").catch(() => []),
+      rows("clan_gacha_items?select=id,kind,icon,symbol,color_hex&limit=500").catch(() => []),
     ]);
     const tagClan = new Map<string, string>(clans.map((c: any) => [String(c.id), String(c.tag ?? "")]));
+    const tierClan = new Map<string, string>(
+      (prog as any[]).map((p) => [String(p.clan_id), badgeTier(infoProgresXp(Number(p.xp ?? 0)).level)]),
+    );
+    const itemMap = new Map<string, any>((itemGacha as any[]).map((i) => [String(i.id), i]));
+    const gayaClan = new Map<string, { color: string; emblem: string }>();
+    for (const e of dipasang as any[]) {
+      const it = itemMap.get(String(e.item_id));
+      if (!it) continue;
+      const cur = gayaClan.get(String(e.clan_id)) ?? { color: "", emblem: "" };
+      if (String(e.kind) === "warna") cur.color = String(it.color_hex ?? "");
+      else if (String(e.kind) === "emblem") cur.emblem = String(it.icon || it.symbol || "");
+      gayaClan.set(String(e.clan_id), cur);
+    }
     const peta = new Map<string, string>();
+    const petaBadge = new Map<string, BadgeClan>();
     for (const m of anggota as any[]) {
-      const t = tagClan.get(String(m.clan_id));
-      if (t) peta.set(String(m.user_id), t);
+      const cid = String(m.clan_id);
+      const t = tagClan.get(cid);
+      if (!t) continue;
+      peta.set(String(m.user_id), t);
+      const g = gayaClan.get(cid);
+      petaBadge.set(String(m.user_id), {
+        tag: t,
+        tier: tierClan.get(cid) ?? "bulat",
+        color: g?.color ?? "",
+        emblem: g?.emblem ?? "",
+      });
     }
     tagClanPeta = peta;
+    badgeClanPeta = petaBadge;
   } catch {
     tagClanKadaluarsa = Date.now() + 10_000; // gagal: coba lagi sebentar lagi, pakai peta lama
   }
 }
 const tagClanDari = (userId: unknown): string => tagClanPeta.get(String(userId ?? "")) ?? "";
+const badgeClanDari = (userId: unknown) => {
+  const b = badgeClanPeta.get(String(userId ?? ""));
+  return b ? { clan_tag: b.tag, clan_tier: b.tier, clan_color: b.color, clan_emblem: b.emblem } : {};
+};
 
 // deno-lint-ignore no-explicit-any
 const mapComment = (r: any) => ({
@@ -4575,6 +4610,7 @@ const mapComment = (r: any) => ({
     leader_donor_rank: Number(r.author?.leader_donor_rank) || 0, leader_giveaway_rank: Number(r.author?.leader_giveaway_rank) || 0,
     is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
     clan_tag: tagClanDari(r.author?.id),
+    ...badgeClanDari(r.author?.id),
   },
   likes: 0,
   liked: false,
@@ -8445,6 +8481,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           online: sedangOnline(r.author?.last_seen_at),
           is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
           clan_tag: tagClanDari(r.author?.id ?? r.user_id),
+          ...badgeClanDari(r.author?.id ?? r.user_id),
         },
       };
     };
