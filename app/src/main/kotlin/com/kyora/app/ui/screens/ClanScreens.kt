@@ -86,6 +86,8 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
 import com.kyora.app.ui.theme.KyoraSuccess
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -162,7 +164,10 @@ fun ClanHubScreen(
     var myData by remember { mutableStateOf<ClanMeData?>(null) }
     var myLoading by remember { mutableStateOf(true) }
     var myError by remember { mutableStateOf<String?>(null) }
+    var clanConfig by remember { mutableStateOf(ClanConfig()) }
     var refreshKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) { api.getConfig().onSuccess { clanConfig = it } }
 
     LaunchedEffect(refreshKey) {
         myLoading = true
@@ -325,6 +330,7 @@ fun ClanHubScreen(
 
     if (showCreateDialog) {
         CreateClanDialog(
+            config = clanConfig,
             onDismiss = { showCreateDialog = false },
             onSubmit = { name, tag, desc, type, minLevel ->
                 scope.launch {
@@ -370,20 +376,25 @@ private fun ClanBerandaTab(
     LaunchedEffect(query, filter, reload) {
         listLoading = true
         listError = null
-        api.getMyInvites().onSuccess { invites = it }
-        api.getLeaderboard("level", "all").onSuccess { rekomendasi = it.take(3) }
         val tipe = when (filter) {
             "open" -> "open"
             "approval" -> "approval"
             "invite" -> "invite"
             else -> ""
         }
-        api.listClans(query.trim(), membershipType = tipe, sort = "new").onSuccess {
-            clans = it.items
-            listLoading = false
-        }.onFailure {
-            listError = it.message ?: "Gagal memuat daftar clan."
-            listLoading = false
+        coroutineScope {
+            val dInv = async { api.getMyInvites() }
+            val dRek = async { api.getLeaderboard("level", "all") }
+            val dList = async { api.listClans(query.trim(), membershipType = tipe, sort = "new") }
+            dInv.await().onSuccess { invites = it }
+            dRek.await().onSuccess { rekomendasi = it.take(3) }
+            dList.await().onSuccess {
+                clans = it.items
+                listLoading = false
+            }.onFailure {
+                listError = it.message ?: "Gagal memuat daftar clan."
+                listLoading = false
+            }
         }
     }
 
@@ -456,7 +467,7 @@ private fun ClanBerandaTab(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text("#${idx + 1}", color = KyoraGold, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                                LogoClanBulat(c.logoUrl, c.tag, warnaClan(c.clanId), 34.dp)
+                                LogoClanBulat(c.logoUrl, c.tag, warnaClan(c.clanId), 34.dp, tier = tierDariLevel(c.level))
                                 Text(c.name, color = KyoraForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("Lv.${c.level} · ${c.memberCount} anggota", color = KyoraMutedForeground, fontSize = 10.sp, maxLines = 1)
                             }
@@ -494,17 +505,27 @@ private fun ClanBerandaTab(
             clans.isEmpty() -> item {
                 ClanStateCard(icon = ClanIcons.ClanCrest, title = "Clan Tidak Ditemukan", subtitle = "Belum ada clan yang cocok dengan pencarianmu.")
             }
-            else -> items(clans.withIndex().toList(), key = { it.value.id }) { (idx, c) ->
-                BarisClanPeringkat(
-                    peringkat = idx + 1,
-                    logoUrl = c.logoUrl,
-                    tag = c.tag,
-                    nama = c.name,
-                    sub = "Lv ${c.level} · ${c.memberCount}/${c.maxMembers} anggota · Min Lv ${c.minLevel}",
-                    teksAksen = "${formatRupiah(c.totalXp)} EXP clan",
-                    level = c.level,
-                    aksenId = c.id,
+            else -> items(clans, key = { it.id }) { c ->
+                KartuClanBrowse(
+                    clan = c,
+                    milikku = myData?.clan?.id == c.id,
                     onClick = { onOpenClan(c.id) },
+                    onJoin = {
+                        scope.launch {
+                            api.joinClan(c.id).onSuccess {
+                                Toast.makeText(ctx, "Berhasil bergabung ke ${c.name}!", Toast.LENGTH_SHORT).show()
+                                onJoinedOrChanged()
+                            }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal bergabung", Toast.LENGTH_LONG).show() }
+                        }
+                    },
+                    onRequest = {
+                        scope.launch {
+                            api.requestJoin(c.id).onSuccess {
+                                Toast.makeText(ctx, "Permintaan bergabung ke ${c.name} terkirim!", Toast.LENGTH_SHORT).show()
+                                reload++
+                            }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal mengirim permintaan", Toast.LENGTH_LONG).show() }
+                        }
+                    },
                 )
             }
         }
@@ -557,31 +578,63 @@ private fun KartuClanBrowse(
         clan.joinPolicy == "invite" -> "Undangan" to KyoraPrimary
         else -> "Terbuka" to KyoraSuccess
     }
+    val aksen = warnaIdentitasClan(clan)
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClanKaca).kyoraClickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClanKaca).kyoraClickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EmblemClan(clan.logoUrl, clan.tag, warnaClan(clan.id), 48.dp)
+        EmblemClan(
+            logoUrl = clan.logoUrl,
+            tag = clan.tag,
+            warna = aksen,
+            ukuran = 46.dp,
+            tier = emblemIdentitasClan(clan, tierDariLevel(clan.level)),
+            level = clan.level,
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${clan.name} [${clan.tag}]", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    clan.name,
+                    color = KyoraForeground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                TagBadgeGlow(clan.tag, aksen)
                 if (milikku) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("Clan kamu", color = KyoraPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(50)).background(KyoraPrimary.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp))
+                    Text("Clanmu", color = KyoraPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(50)).background(KyoraPrimary.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp))
                 }
             }
             Text(
-                "${clan.memberCount}/${clan.maxMembers} anggota" + if (clan.minLevel > 1) " · Min. Lv.${clan.minLevel}" else "",
+                "Lv ${clan.level} · ${clan.memberCount}/${clan.maxMembers} anggota" + if (clan.minLevel > 1) " · Min Lv.${clan.minLevel}" else "",
                 color = KyoraMutedForeground,
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Text(badge.first, color = badge.second, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(badge.first, color = badge.second, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                if (clan.totalXp > 0L) {
+                    Text("${formatRupiah(clan.totalXp)} EXP", color = ClanUngu, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
         if (!milikku && !penuh) {
-            val label = if (clan.joinPolicy == "open") "Gabung" else if (clan.joinPolicy == "approval") "Ajukan" else "Lihat"
-            TombolKecil(label, ClanUnguPenuh) {
-                if (clan.joinPolicy == "open") onJoin() else if (clan.joinPolicy == "approval") onRequest() else onClick()
+            Spacer(Modifier.width(8.dp))
+            val label = when (clan.joinPolicy) {
+                "open" -> "Gabung"
+                "approval" -> "Ajukan"
+                else -> "Lihat"
+            }
+            TombolKecil(label, if (clan.joinPolicy == "invite") KyoraSecondary else ClanUnguPenuh) {
+                when (clan.joinPolicy) {
+                    "open" -> onJoin()
+                    "approval" -> onRequest()
+                    else -> onClick()
+                }
             }
         }
     }
@@ -615,6 +668,7 @@ internal fun ClanDetailView(
     var kontribusiInfo by remember { mutableStateOf<Map<String, ClanContributionInfo>>(emptyMap()) }
     var konfirmasi by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showDonateDialog by remember { mutableStateOf(false) }
+    var aksiMember by remember { mutableStateOf<ClanMemberItem?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
     val isMyClan = myData?.clan?.id == clanId
@@ -623,31 +677,43 @@ internal fun ClanDetailView(
     LaunchedEffect(clanId, reloadKey, isMyClan) {
         if (profile?.clan?.id != clanId) loading = true
         error = null
-        api.getClanProfile(clanId).onSuccess { p ->
-            profile = p
-            loading = false
-        }.onFailure {
-            error = it.message ?: "Gagal memuat profil clan."
-            loading = false
-        }
-        api.getClanDetail(clanId).onSuccess { detail = it }
-        val semuaAnggota = mutableListOf<ClanMemberItem>()
-        var kursorAnggota: String? = null
-        do {
-            val hal = api.getMembers(clanId, kursorAnggota).getOrNull() ?: break
-            semuaAnggota += hal.items
-            members = semuaAnggota.distinctBy { it.userId }
-            kursorAnggota = hal.nextCursor
-        } while (kursorAnggota != null)
-        api.getDonations(clanId, "").onSuccess { report ->
-            kontribusiDonasi = report.items.associate { it.userId to it.totalDonated }
-        }
-        api.getContributionsInfo(clanId).onSuccess { kontribusiInfo = it }
-        api.getAnnouncements(clanId).onSuccess { announcements = it }
-        if (isMyClan) {
-            api.getDailyReward(clanId).onSuccess { dailyStatus = it }
-            api.getWallet(clanId).onSuccess { walletInfo = it }
-            api.getActivity(clanId).onSuccess { activities = it }
+        coroutineScope {
+            val dProf = async { api.getClanProfile(clanId) }
+            val dDet = async { api.getClanDetail(clanId) }
+            val dMem = async {
+                val semua = mutableListOf<ClanMemberItem>()
+                var kursor: String? = null
+                do {
+                    val hal = api.getMembers(clanId, kursor).getOrNull() ?: break
+                    semua += hal.items
+                    kursor = hal.nextCursor
+                } while (kursor != null)
+                semua.distinctBy { it.userId }
+            }
+            val dContrib = async { api.getContributionsInfo(clanId) }
+            val dAnn = async { api.getAnnouncements(clanId) }
+            val dDon = if (isMyClan) async { api.getDonations(clanId, "") } else null
+            val dDaily = if (isMyClan) async { api.getDailyReward(clanId) } else null
+            val dWal = if (isMyClan) async { api.getWallet(clanId) } else null
+            val dAct = if (isMyClan) async { api.getActivity(clanId) } else null
+
+            dProf.await().onSuccess { p ->
+                profile = p
+                loading = false
+            }.onFailure {
+                error = it.message ?: "Gagal memuat profil clan."
+                loading = false
+            }
+            dDet.await().onSuccess { detail = it }
+            members = dMem.await()
+            dContrib.await().onSuccess { kontribusiInfo = it }
+            dAnn.await().onSuccess { announcements = it }
+            dDon?.await()?.onSuccess { report ->
+                kontribusiDonasi = report.items.associate { it.userId to it.totalDonated }
+            }
+            dDaily?.await()?.onSuccess { dailyStatus = it }
+            dWal?.await()?.onSuccess { walletInfo = it }
+            dAct?.await()?.onSuccess { activities = it }
         }
     }
 
@@ -683,6 +749,8 @@ internal fun ClanDetailView(
                     else "${formatRupiah(p.progression.xp)} / ${formatRupiah(p.progression.nextLevelXp)} EXP ke Lv ${p.progression.level + 1}",
                     weeklyXp = p.weeklyXp,
                     weeklyRank = p.weeklyRank,
+                    badgeTier = p.badgeTier,
+                    topContributors = p.topContributors,
                 )
 
                 val d = detail
@@ -712,7 +780,7 @@ internal fun ClanDetailView(
                                     }
                                 }
                                 Box(Modifier.weight(1f)) {
-                                    TombolPilLebar("Tolak", ClanIcons.InviteLock, aktif = false) {
+                                    TombolBesar("Tolak", ClanIcons.InviteLock, utama = false, Modifier.fillMaxWidth()) {
                                         aksi("Undangan ditolak") { api.respondInvite(d.pendingInviteId, false) }
                                     }
                                 }
@@ -762,7 +830,7 @@ internal fun ClanDetailView(
                             member = m,
                             weeklyXp = k?.weeklyXp ?: 0L,
                             totalXp = k?.totalXp ?: 0L,
-                            onClick = { onOpenProfile(m.userId) },
+                            onClick = { if (isMyClan && myData != null) aksiMember = m else onOpenProfile(m.userId) },
                         )
                     }
                 }
@@ -780,7 +848,7 @@ internal fun ClanDetailView(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Saldo kas", color = KyoraMutedForeground, fontSize = 11.sp)
-                                Text("${p.wallet.balance} Kyrstal", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                                Text("${formatRupiah(p.wallet.balance)} Kyrstal", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Black)
                             }
                             TombolKecil("Donasi", ClanUnguPenuh) { showDonateDialog = true }
                         }
@@ -879,6 +947,21 @@ internal fun ClanDetailView(
     if (showDonateDialog) {
         DonasiDialog(api = api, clanId = clanId, status = dailyStatus, onDismiss = { showDonateDialog = false }, onDone = { reloadKey++; onChanged() })
     }
+    val dm = myData
+    aksiMember?.let { m ->
+        if (dm != null) {
+            SheetAksiAnggota(
+                api = api,
+                clanId = clanId,
+                myData = dm,
+                m = m,
+                kontribusiDonasi = kontribusiDonasi[m.userId] ?: kontribusiInfo[m.userId]?.totalDonated ?: 0L,
+                onDismiss = { aksiMember = null },
+                onOpenProfile = onOpenProfile,
+                onChanged = { reloadKey++; onChanged() },
+            )
+        }
+    }
 }
 
 @Composable
@@ -908,27 +991,50 @@ private fun DetailBaris(label: String, nilai: String) {
 internal fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardStatus?, onDismiss: () -> Unit, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sisa = ((status?.dailyLimit ?: 100L) - (status?.todayDonated ?: 0L)).coerceAtLeast(0L)
-    var amt by remember { mutableStateOf(minOf(50L, sisa.coerceAtLeast(1L))) }
+    val batasHarian = status?.dailyLimit ?: 100L
+    val sisa = (batasHarian - (status?.todayDonated ?: 0L)).coerceAtLeast(0L)
+    val habis = status != null && sisa <= 0L
+    val maksInput = if (status != null) sisa.coerceAtLeast(1L) else 100_000L
+    var amt by remember(sisa) { mutableStateOf(minOf(50L, maksInput)) }
     var note by remember { mutableStateOf("") }
     KyoraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Donasi Kyrstal ke Clan") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TombolKecil("-", KyoraSecondary, KyoraForeground) { amt = (amt - 10).coerceAtLeast(1) }
-                    OutlinedTextField(value = amt.toString(), onValueChange = { amt = (it.filter(Char::isDigit).toLongOrNull() ?: 0L).coerceAtLeast(1) }, label = { Text("Jumlah Kyrstal") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.weight(1f))
-                    TombolKecil("+", KyoraSecondary, KyoraForeground) { amt += 10 }
+                if (habis) {
+                    Text(
+                        "Batas donasi harianmu (${status?.todayDonated}/${status?.dailyLimit} Kyrstal) sudah tercapai. Kembali lagi besok ya!",
+                        color = KyoraGold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TombolKecil("-", KyoraSecondary, KyoraForeground) { amt = (amt - 10).coerceIn(1L, maksInput) }
+                        OutlinedTextField(
+                            value = amt.toString(),
+                            onValueChange = {
+                                val parsed = it.filter(Char::isDigit).toLongOrNull() ?: 0L
+                                amt = parsed.coerceIn(1L, maksInput)
+                            },
+                            label = { Text("Jumlah Kyrstal") },
+                            colors = warnaKolomPopup(),
+                            shape = RoundedCornerShape(18.dp),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TombolKecil("+", KyoraSecondary, KyoraForeground) { amt = (amt + 10).coerceIn(1L, maksInput) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TombolKecil("Max", KyoraPrimary.copy(alpha = 0.2f), KyoraPrimary) { amt = maksInput }
+                        TombolKecil("Reset", KyoraSecondary, KyoraForeground) { amt = 1L }
+                    }
+                    if (status != null) {
+                        Text("Batas harian: ${status.todayDonated}/${status.dailyLimit} · sisa $sisa Kyrstal", color = KyoraMutedForeground, fontSize = 11.sp)
+                    }
+                    Text("Estimasi kontribusi: +${formatRupiah(amt * 10L)} EXP clan (1 Kyrstal = 10 XP).", color = ClanUngu, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TombolKecil("Max", KyoraPrimary.copy(alpha = 0.2f), KyoraPrimary) { amt = sisa.coerceAtLeast(1L) }
-                    TombolKecil("Reset", KyoraSecondary, KyoraForeground) { amt = 1 }
-                }
-                if (status != null) {
-                    Text("Batas harian: ${status.todayDonated}/${status.dailyLimit} · sisa $sisa Kyrstal", color = KyoraMutedForeground, fontSize = 11.sp)
-                }
-                Text("Donasi masuk ke kas clan dan menaikkan progress level clan.", color = KyoraMutedForeground, fontSize = 11.sp)
                 OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("Catatan (opsional)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (status != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -954,8 +1060,8 @@ internal fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardS
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (amt <= 0L) return@TextButton
+            TextButton(enabled = !habis && amt > 0L, onClick = {
+                if (habis || amt <= 0L) return@TextButton
                 val jumlah = amt
                 onDismiss()
                 scope.launch {
@@ -1068,6 +1174,7 @@ internal fun ClanDetailLayar(clanId: String, onBack: () -> Unit, onOpenProfile: 
 
 @Composable
 private fun CreateClanDialog(
+    config: ClanConfig,
     onDismiss: () -> Unit,
     onSubmit: (name: String, tag: String, desc: String, type: String, minLevel: Int) -> Unit,
 ) {
@@ -1076,25 +1183,33 @@ private fun CreateClanDialog(
     var desc by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("public") }
     var minLevel by remember { mutableStateOf("1") }
+    val valid = name.trim().length in 3..24 && tag.trim().length in 2..5
     KyoraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Buat Clan Baru") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nama Clan (3–24)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
-                OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5 huruf/angka)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
+                OutlinedTextField(value = tag, onValueChange = { tag = it.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(5) }, label = { Text("Tag (2–5 huruf/angka)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp))
-                Text("Syarat membuat clan: Level 20 dan 1.000 Kyrstal (dipotong saat clan dibuat). Setelah keluar atau di-kick, ada jeda 24 jam sebelum bisa bergabung lagi.", color = KyoraMutedForeground, fontSize = 11.sp)
+                Text(
+                    "Syarat membuat clan: Level ${config.createMinLevel} dan ${formatRupiah(config.createCostKyrstal)} Kyrstal (dipotong saat clan dibuat). Setelah keluar atau di-kick, ada jeda 24 jam sebelum bisa bergabung lagi.",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                )
                 OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("public" to "Publik", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
+                    listOf("public" to "Terbuka", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
                         ChipPilih(l, type == k) { type = k }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(name.trim(), tag.trim(), desc.trim(), type, (minLevel.toIntOrNull() ?: 1).coerceIn(1, 99999)) }) { Text("Buat") }
+            TextButton(
+                enabled = valid,
+                onClick = { onSubmit(name.trim(), tag.trim(), desc.trim(), type, (minLevel.toIntOrNull() ?: 1).coerceIn(1, 99999)) },
+            ) { Text("Buat") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
     )

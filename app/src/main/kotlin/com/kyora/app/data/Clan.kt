@@ -33,6 +33,9 @@ data class ClanSummary(
     /** Level & total XP progression dari backend (daftar clan). */
     val level: Int = 1,
     val totalXp: Long = 0,
+    /** Kosmetik gacha yang sedang dipasang clan (opsional). */
+    val equippedColorHex: String = "",
+    val equippedEmblemIcon: String = "",
 )
 
 data class ClanIdentityCheck(
@@ -533,6 +536,8 @@ class ClanApi(private val cloud: KyoraCloud) {
         bulletinUpdatedAt = o.optStringOrNull("bulletin_updated_at"),
         level = o.optInt("level", 1).coerceAtLeast(1),
         totalXp = o.optLong("total_xp", 0),
+        equippedColorHex = o.optString("equipped_color_hex", ""),
+        equippedEmblemIcon = o.optString("equipped_emblem_icon", ""),
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? =

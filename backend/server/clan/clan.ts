@@ -37,7 +37,46 @@ async function hitungAnggotaMap(deps: KonteksClan["deps"], clanIds: string[]): P
 }
 
 // deno-lint-ignore no-explicit-any
-function bentukClan(c: any, memberCount: number, prog?: any) {
+export async function petaEquippedGacha(
+  deps: KonteksClan["deps"],
+  clanIds: string[],
+): Promise<Map<string, { color_hex: string; emblem_icon: string }>> {
+  const m = new Map<string, { color_hex: string; emblem_icon: string }>();
+  if (!clanIds.length) return m;
+  try {
+    const eqRows = await deps.rows(
+      `clan_gacha_equipped?select=clan_id,kind,item_id&clan_id=in.(${clanIds.map(enc).join(",")})&limit=500`,
+    );
+    if (!eqRows.length) return m;
+    // deno-lint-ignore no-explicit-any
+    const itemIds = [...new Set((eqRows as any[]).map((r) => String(r.item_id)).filter(Boolean))];
+    if (!itemIds.length) return m;
+    const itemRows = await deps.rows(
+      `clan_gacha_items?select=id,kind,icon,symbol,color_hex&id=in.(${itemIds.map(enc).join(",")})&limit=200`,
+    );
+    // deno-lint-ignore no-explicit-any
+    const itemMap = new Map((itemRows as any[]).map((i) => [String(i.id), i]));
+    // deno-lint-ignore no-explicit-any
+    for (const r of eqRows as any[]) {
+      const cid = String(r.clan_id);
+      const it = itemMap.get(String(r.item_id));
+      if (!it) continue;
+      const cur = m.get(cid) ?? { color_hex: "", emblem_icon: "" };
+      if (String(r.kind) === "warna") {
+        cur.color_hex = String(it.color_hex ?? "");
+      } else if (String(r.kind) === "emblem") {
+        cur.emblem_icon = String(it.icon || it.symbol || "");
+      }
+      m.set(cid, cur);
+    }
+  } catch {
+    // Fallback aman bila tabel gacha belum ada atau mock test kosong
+  }
+  return m;
+}
+
+// deno-lint-ignore no-explicit-any
+function bentukClan(c: any, memberCount: number, prog?: any, equipped?: { color_hex: string; emblem_icon: string }) {
   return {
     id: String(c.id),
     name: String(c.name),
@@ -67,6 +106,8 @@ function bentukClan(c: any, memberCount: number, prog?: any) {
     bulletin_pinned: c.bulletin_pinned === true,
     bulletin_updated_by: c.bulletin_updated_by ? String(c.bulletin_updated_by) : null,
     bulletin_updated_at: c.bulletin_updated_at ? String(c.bulletin_updated_at) : null,
+    equipped_color_hex: String(equipped?.color_hex ?? ""),
+    equipped_emblem_icon: String(equipped?.emblem_icon ?? ""),
   };
 }
 
@@ -119,15 +160,17 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       const slice = hasMore ? list.slice(0, limit) : list;
       // deno-lint-ignore no-explicit-any
       const ids = slice.map((c: any) => String(c.id));
-      // deno-lint-ignore no-explicit-any
-      const counts = await hitungAnggotaMap(deps, ids);
-      const progRows = ids.length
-        ? await deps.rows(`clan_progression?select=clan_id,xp,level&clan_id=in.(${ids.map(enc).join(",")})&limit=${ids.length}`)
-        : [];
+      const [counts, progRows, equippedMap] = await Promise.all([
+        hitungAnggotaMap(deps, ids),
+        ids.length
+          ? deps.rows(`clan_progression?select=clan_id,xp,level&clan_id=in.(${ids.map(enc).join(",")})&limit=${ids.length}`)
+          : Promise.resolve([]),
+        petaEquippedGacha(deps, ids),
+      ]);
       // deno-lint-ignore no-explicit-any
       const progMap = new Map((progRows as any[]).map((p) => [String(p.clan_id), p]));
       // deno-lint-ignore no-explicit-any
-      const items = slice.map((c: any) => bentukClan(c, counts.get(String(c.id)) ?? 0, progMap.get(String(c.id))));
+      const items = slice.map((c: any) => bentukClan(c, counts.get(String(c.id)) ?? 0, progMap.get(String(c.id)), equippedMap.get(String(c.id))));
       const last = slice.at(-1);
       const next_cursor = hasMore && last ? encodeCursor(String(last.created_at), String(last.id)) : null;
 
@@ -163,10 +206,12 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       }
       const m = mem[0];
       const clanId = String(m.clan_id);
-      const [clans, counts, settingsRows] = await Promise.all([
+      const [clans, counts, settingsRows, progRows, equippedMap] = await Promise.all([
         deps.rows(`clans?select=*&id=eq.${enc(clanId)}&status=eq.active&limit=1`),
         hitungAnggotaMap(deps, [clanId]),
         deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
+        deps.rows(`clan_progression?select=clan_id,xp,level&clan_id=eq.${enc(clanId)}&limit=1`),
+        petaEquippedGacha(deps, [clanId]),
       ]);
       if (!clans.length) {
         return deps.ok({ clan: null, membership: null, permissions: [], settings: null });
@@ -177,7 +222,7 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         ? await deps.rows(`clan_join_requests?select=id&clan_id=eq.${enc(clanId)}&status=eq.pending&limit=100`)
         : [];
       return deps.ok({
-        clan: bentukClan(clans[0], counts.get(clanId) ?? 0),
+        clan: bentukClan(clans[0], counts.get(clanId) ?? 0, progRows[0], equippedMap.get(clanId)),
         membership: {
           user_id: me.sub,
           role,
@@ -252,17 +297,19 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       if (!clans.length) throw tidakDitemukan("Clan tidak ditemukan.");
 
       const me = await deps.identify(req).catch(() => null);
-      const [counts, settingsRows, myMem, myReq, myInv] = await Promise.all([
+      const [counts, settingsRows, myMem, myReq, myInv, progRows, equippedMap] = await Promise.all([
         hitungAnggotaMap(deps, [clanId]),
         deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         me ? deps.rows(`clan_members?select=role,joined_at&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`) : Promise.resolve([]),
         me ? deps.rows(`clan_join_requests?select=id,status&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&status=eq.pending&limit=1`) : Promise.resolve([]),
         me ? deps.rows(`clan_invites?select=id,status,expires_at&clan_id=eq.${enc(clanId)}&invitee_id=eq.${enc(me.sub)}&status=eq.pending&limit=1`) : Promise.resolve([]),
+        deps.rows(`clan_progression?select=clan_id,xp,level&clan_id=eq.${enc(clanId)}&limit=1`),
+        petaEquippedGacha(deps, [clanId]),
       ]);
 
       const myRole: RoleClan | null = myMem.length && roleSah(myMem[0].role) ? myMem[0].role : null;
       return deps.ok({
-        clan: bentukClan(clans[0], counts.get(clanId) ?? 0),
+        clan: bentukClan(clans[0], counts.get(clanId) ?? 0, progRows[0], equippedMap.get(clanId)),
         settings: myRole && punyaIzin(myRole, "edit_settings") ? (settingsRows[0] ?? null) : null,
         viewer: {
           is_member: Boolean(myRole),

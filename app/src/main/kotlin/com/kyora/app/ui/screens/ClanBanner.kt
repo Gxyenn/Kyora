@@ -42,6 +42,22 @@ internal fun warnaClan(id: String): Color {
     return palet[Math.floorMod(id.hashCode(), palet.size)]
 }
 
+/** Parse kode hex warna kosmetik gacha (mis. "#F5C451"), kembali ke fallback bila kosong/tidak valid. */
+internal fun parseWarnaHex(hex: String?, fallback: Color): Color {
+    val clean = hex?.trim().orEmpty()
+    if (!clean.startsWith("#") || (clean.length != 7 && clean.length != 9)) return fallback
+    return runCatching { Color(android.graphics.Color.parseColor(clean)) }.getOrDefault(fallback)
+}
+
+/** Warna identitas aktif clan: utamakan warna gacha terpasang, lalu warna bawaan ID clan. */
+@Composable
+internal fun warnaIdentitasClan(clan: ClanSummary): Color =
+    parseWarnaHex(clan.equippedColorHex, warnaClan(clan.id))
+
+/** Bentuk emblem aktif clan: utamakan emblem gacha terpasang, lalu tier level clan. */
+internal fun emblemIdentitasClan(clan: ClanSummary, fallbackTier: String = ""): String =
+    clan.equippedEmblemIcon.ifBlank { fallbackTier.ifBlank { tierDariLevel(clan.level) } }
+
 internal fun tierDariSeed(seed: String): String = when (Math.floorMod(seed.hashCode(), 5)) {
     0 -> "bulat"
     1 -> "perisai"
@@ -58,10 +74,18 @@ internal fun tierDariLevel(level: Int): String = when {
     else -> "bulat"
 }
 
-/** Lambang clan: logo bila ada, kalau tidak huruf TAG di atas latar warna clan. */
+/** Lambang clan: memakai emblem gacha terpasang atau bentuk badge sesuai tier level clan. */
 @Composable
-internal fun EmblemClan(logoUrl: String, tag: String, warna: Color, ukuran: Dp) {
+internal fun EmblemClan(
+    logoUrl: String,
+    tag: String,
+    warna: Color,
+    ukuran: Dp,
+    tier: String = "",
+    level: Int = 1,
+) {
     val bentuk = RoundedCornerShape(ukuran * 0.28f)
+    val bentukAktif = tier.ifBlank { tierDariLevel(level) }
     Box(
         Modifier
             .size(ukuran)
@@ -70,7 +94,7 @@ internal fun EmblemClan(logoUrl: String, tag: String, warna: Color, ukuran: Dp) 
             .background(warna.copy(alpha = 0.28f)),
         contentAlignment = Alignment.Center,
     ) {
-        BentukBadgeClan(tierDariSeed(tag), warna, ukuran * 0.72f)
+        BentukBadgeClan(bentukAktif, warna, ukuran * 0.72f)
     }
 }
 
@@ -88,7 +112,7 @@ internal fun BannerClanProfil(
     onClick: (() -> Unit)? = null,
 ) {
     val bentuk = RoundedCornerShape(22.dp)
-    val aksen = warnaClan(clan.id)
+    val aksen = warnaIdentitasClan(clan)
     Column(
         modifier
             .fillMaxWidth()
@@ -124,7 +148,7 @@ internal fun BannerClanProfil(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                EmblemClan(clan.logoUrl, clan.tag, aksen, 56.dp)
+                EmblemClan(clan.logoUrl, clan.tag, aksen, 56.dp, tier = emblemIdentitasClan(clan, tierDariLevel(level)), level = level)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(

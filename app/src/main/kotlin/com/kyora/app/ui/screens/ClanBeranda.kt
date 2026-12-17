@@ -63,6 +63,8 @@ import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSuccess
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -108,22 +110,34 @@ internal fun ClanSayaBeranda(
     var bukaDonasi by remember { mutableStateOf(false) }
     var bukaGacha by remember { mutableStateOf(false) }
     var pengumumanPenuh by remember { mutableStateOf(false) }
+    var aksiMember by remember { mutableStateOf<ClanMemberItem?>(null) }
+    var mengklaim by remember { mutableStateOf(false) }
 
     LaunchedEffect(clanId, refreshKey, reload) {
         galat = null
-        api.getClanProfile(clanId).onSuccess { profil = it }.onFailure { galat = it.message }
-        api.getDailyReward(clanId).onSuccess { harian = it }
-        api.getDonations(clanId, "").onSuccess { donasi = it.items }
-        api.getActivity(clanId).onSuccess { aktivitas = it }
-        api.getContributionsInfo(clanId).onSuccess { kontribusi = it }
-        val semuaAnggota = mutableListOf<ClanMemberItem>()
-        var kursor: String? = null
-        do {
-            val hal = api.getMembers(clanId, kursor).getOrNull() ?: break
-            semuaAnggota += hal.items
-            anggota = semuaAnggota.distinctBy { it.userId }
-            kursor = hal.nextCursor
-        } while (kursor != null)
+        coroutineScope {
+            val dProfil = async { api.getClanProfile(clanId) }
+            val dHarian = async { api.getDailyReward(clanId) }
+            val dDonasi = async { api.getDonations(clanId, "") }
+            val dAktivitas = async { api.getActivity(clanId) }
+            val dKontribusi = async { api.getContributionsInfo(clanId) }
+            val dAnggota = async {
+                val semua = mutableListOf<ClanMemberItem>()
+                var kursor: String? = null
+                do {
+                    val hal = api.getMembers(clanId, kursor).getOrNull() ?: break
+                    semua += hal.items
+                    kursor = hal.nextCursor
+                } while (kursor != null)
+                semua.distinctBy { it.userId }
+            }
+            dProfil.await().onSuccess { profil = it }.onFailure { galat = it.message }
+            dHarian.await().onSuccess { harian = it }
+            dDonasi.await().onSuccess { donasi = it.items }
+            dAktivitas.await().onSuccess { aktivitas = it }
+            dKontribusi.await().onSuccess { kontribusi = it }
+            anggota = dAnggota.await()
+        }
         memuat = false
     }
 
@@ -147,14 +161,15 @@ internal fun ClanSayaBeranda(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
+            val clanTampil = (profil?.clan ?: clan).copy(memberCount = profil?.memberCount ?: clan.memberCount)
             HeroClanCard(
-                clan = clan.copy(memberCount = profil?.memberCount ?: clan.memberCount),
+                clan = clanTampil,
                 level = level,
                 progress = profil?.progression?.progress ?: 0f,
                 xpLabel = xpLabel,
                 weeklyXp = profil?.weeklyXp ?: 0L,
                 weeklyRank = profil?.weeklyRank,
-                badgeTier = profil?.badgeTier ?: "bulat",
+                badgeTier = profil?.badgeTier ?: tierDariLevel(level),
                 topContributors = profil?.topContributors.orEmpty(),
                 onClick = { onOpenDetail(clanId) },
             )
@@ -163,20 +178,77 @@ internal fun ClanSayaBeranda(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 ShortcutClan("Donasi", ClanIcons.WalletHexActive, Modifier.weight(1f)) { bukaDonasi = true }
-                if (bisaGacha) {
-                    ShortcutClan("Gacha", ClanIcons.CosmeticBadge, Modifier.weight(1f)) { bukaGacha = true }
-                }
-                if (bisaKelola) {
-                    ShortcutClan("Kelola", ClanIcons.LevelOrbit, Modifier.weight(1f), onOpenKelola)
+                ShortcutClan("Gacha", ClanIcons.CosmeticBadge, Modifier.weight(1f)) { bukaGacha = true }
+                ShortcutClan(if (bisaKelola) "Kelola" else "Menu", ClanIcons.LevelOrbit, Modifier.weight(1f), onOpenKelola)
+            }
+        }
+
+        harian?.let { st ->
+            item {
+                Kartu {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(
+                                if (st.claimed) KyoraSuccess.copy(alpha = 0.14f) else KyoraGold.copy(alpha = 0.16f),
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                ClanIcons.DailyArc,
+                                contentDescription = null,
+                                tint = if (st.claimed) KyoraSuccess else KyoraGold,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Hadiah Harian Clan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (st.claimed) "Sudah diklaim hari ini · Grade ${angkaRomawi(st.grade)}"
+                                else "+${formatRupiah(st.rewardKyrstal)} Kyrstal · +${formatRupiah(st.rewardXp)} XP",
+                                color = KyoraMutedForeground,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        if (st.claimed) {
+                            Text(
+                                "Terklaim",
+                                color = KyoraSuccess,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(KyoraSuccess.copy(alpha = 0.14f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        } else {
+                            TombolKecil(if (mengklaim) "…" else "Klaim", KyoraGold, Color(0xFF1A1426)) {
+                                if (mengklaim) return@TombolKecil
+                                mengklaim = true
+                                scope.launch {
+                                    api.claimDailyReward(clanId)
+                                        .onSuccess {
+                                            Toast.makeText(ctx, "Hadiah harian +${st.rewardKyrstal} Kyrstal diklaim!", Toast.LENGTH_SHORT).show()
+                                            reload++; onChanged()
+                                        }
+                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal klaim", Toast.LENGTH_LONG).show() }
+                                    mengklaim = false
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
 
         // Daftar anggota tepat di bawah banner clan.
         item {
+            val onlineCount = anggota.count { it.online }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text("Anggota Clan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("${anggota.size} anggota", color = KyoraMutedForeground, fontSize = 11.sp)
+                Text(
+                    "${anggota.size}/${clan.maxMembers}" + if (onlineCount > 0) " · $onlineCount online" else "",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                )
             }
         }
         if (memuat) {
@@ -203,7 +275,7 @@ internal fun ClanSayaBeranda(
                     member = m,
                     weeklyXp = k?.weeklyXp ?: 0L,
                     totalXp = k?.totalXp ?: 0L,
-                    onClick = { onOpenProfile(m.userId) },
+                    onClick = { aksiMember = m },
                 )
             }
         }
@@ -350,7 +422,7 @@ internal fun ClanSayaBeranda(
     }
     if (bukaGacha) {
         KyoraSheet(onDismiss = { bukaGacha = false }, permukaanKaca = true, tinggiMaks = 0.82f) {
-            SheetHeader("Gacha Item Clan", "Saldo kas ${profil?.wallet?.balance ?: 0} Kyrstal", ClanIcons.CosmeticBadge)
+            SheetHeader("Gacha Item Clan", "Saldo kas ${formatRupiah(profil?.wallet?.balance ?: 0L)} Kyrstal", ClanIcons.CosmeticBadge)
             GachaClanContent(
                 api = api,
                 clanId = clanId,
@@ -359,6 +431,18 @@ internal fun ClanSayaBeranda(
                 onChanged = { reload++; onChanged() },
             )
         }
+    }
+    aksiMember?.let { m ->
+        SheetAksiAnggota(
+            api = api,
+            clanId = clanId,
+            myData = myData,
+            m = m,
+            kontribusiDonasi = kontribusi[m.userId]?.totalDonated ?: 0L,
+            onDismiss = { aksiMember = null },
+            onOpenProfile = onOpenProfile,
+            onChanged = { reload++; onChanged() },
+        )
     }
     @Suppress("UNUSED_EXPRESSION")
     run { onOpenProfile; onOpenChat; onOpenPeringkat }

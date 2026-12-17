@@ -264,19 +264,29 @@ internal fun ClanChatTab(
                                     }
                                 }
                                 Text(m.body, color = if (sendiri) Color.White else KyoraForeground, fontSize = 13.5.sp)
-                                if (canModerate || sendiri) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     Text(
-                                        "Hapus",
-                                        color = if (sendiri) Color.White.copy(alpha = 0.7f) else KyoraDestructive,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.kyoraClickable {
-                                            scope.launch {
-                                                api.deleteChat(clanId, m.id).onSuccess { refreshKey++ }
-                                                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
-                                            }
-                                        },
+                                        waktuRelatifIso(m.createdAt),
+                                        color = if (sendiri) Color.White.copy(alpha = 0.65f) else KyoraMutedForeground,
+                                        fontSize = 9.5.sp,
                                     )
+                                    if (canModerate || sendiri) {
+                                        Text(
+                                            "Hapus",
+                                            color = if (sendiri) Color.White.copy(alpha = 0.78f) else KyoraDestructive,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.kyoraClickable {
+                                                scope.launch {
+                                                    api.deleteChat(clanId, m.id).onSuccess { refreshKey++ }
+                                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -1,6 +1,5 @@
 package com.kyora.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,11 +31,9 @@ import com.kyora.app.data.ClanApi
 import com.kyora.app.data.ClanLeaderboardItem
 import com.kyora.app.data.ClanSeasonInfo
 import com.kyora.app.ui.components.Icon
-import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
-import com.kyora.app.ui.theme.KyoraPrimary
 
 /** Papan peringkat clan — tab "Peringkat" di hub Clan. */
 @Composable
@@ -49,14 +45,18 @@ internal fun PapanClan(
     var error by remember { mutableStateOf<String?>(null) }
     var season by remember { mutableStateOf<ClanSeasonInfo?>(null) }
     var items by remember { mutableStateOf<List<ClanLeaderboardItem>>(emptyList()) }
+    var metric by remember { mutableStateOf("xp") }
+    var period by remember { mutableStateOf("all") }
     var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(reloadKey) {
+    LaunchedEffect(Unit) {
+        api.getSeasons().onSuccess { season = it }
+    }
+
+    LaunchedEffect(metric, period, reloadKey) {
         loading = true
         error = null
-        api.getSeasons().onSuccess { season = it }
-        // Papan peringkat clan selalu menampilkan keseluruhan (tanpa filter metrik/periode).
-        api.getLeaderboard("xp", "all").onSuccess {
+        api.getLeaderboard(metric, period).onSuccess {
             items = it
             loading = false
         }.onFailure {
@@ -90,6 +90,21 @@ internal fun PapanClan(
             }
         }
 
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("all" to "Semua", "weekly" to "Mingguan", "monthly" to "Bulanan").forEach { (k, label) ->
+                        ChipPilih(label, period == k) { period = k }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("xp" to "EXP", "level" to "Level", "activity" to "Aktivitas").forEach { (k, label) ->
+                        ChipPilih(label, metric == k) { metric = k }
+                    }
+                }
+            }
+        }
+
         when {
             loading -> item { ClanSkeletonList(5) }
             error != null -> item {
@@ -109,13 +124,19 @@ internal fun PapanClan(
                 )
             }
             else -> items(items, key = { it.clanId }) { row ->
+                val aksenTeks = when (metric) {
+                    "level" -> "Lv ${row.level} · ${formatRupiah(row.totalXp)} EXP"
+                    "activity" -> "${formatRupiah(row.score)} aktivitas"
+                    else -> "${formatRupiah(row.score)} EXP"
+                }
                 BarisClanPeringkat(
                     peringkat = row.rank,
                     logoUrl = row.logoUrl,
                     tag = row.tag,
                     nama = row.name,
                     sub = "Lv ${row.level} · ${row.memberCount} anggota",
-                    teksAksen = "",
+                    teksAksen = aksenTeks,
+                    level = row.level,
                     aksenId = row.clanId,
                     onClick = { onSelectClan(row.clanId) },
                 )

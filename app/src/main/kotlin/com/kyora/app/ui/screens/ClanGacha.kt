@@ -172,7 +172,7 @@ internal fun GachaClanContent(
             api.pullGacha(clanId, count)
                 .onSuccess { res ->
                     hasil = res.results
-                    Toast.makeText(ctx, "Gacha selesai · refund ${res.refundTotal} Kyrstal", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, if (res.refundTotal > 0L) "Gacha selesai · refund ${res.refundTotal} Kyrstal" else "Gacha selesai!", Toast.LENGTH_SHORT).show()
                     reload++; onChanged()
                 }
                 .onFailure { Toast.makeText(ctx, it.message ?: "Gagal gacha", Toast.LENGTH_LONG).show() }
@@ -289,14 +289,16 @@ internal fun GachaClanContent(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text("Hanya item yang dimiliki clan.", color = KyoraMutedForeground, fontSize = 11.sp)
-                    TombolKecil("Acak", KyoraSecondary, KyoraForeground) {
-                        val semua = g.items.filter { it.kind == kind && it.owned }
-                        if (semua.isNotEmpty() && canManage) {
-                            val pilih = semua.random()
-                            scope.launch {
-                                api.equipGachaItem(clanId, pilih.id)
-                                    .onSuccess { Toast.makeText(ctx, "Memasang ${pilih.name}", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
-                                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
+                    if (canManage && dimiliki.isNotEmpty()) {
+                        TombolKecil("Acak", KyoraSecondary, KyoraForeground) {
+                            val semua = g.items.filter { it.kind == kind && it.owned }
+                            if (semua.isNotEmpty()) {
+                                val pilih = semua.random()
+                                scope.launch {
+                                    api.equipGachaItem(clanId, pilih.id)
+                                        .onSuccess { Toast.makeText(ctx, "Memasang ${pilih.name}", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
+                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
+                                }
                             }
                         }
                     }

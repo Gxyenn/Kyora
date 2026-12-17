@@ -51,7 +51,6 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
 import com.kyora.app.ui.theme.KyoraSuccess
-import com.kyora.app.ui.theme.KyoraGold
 
 internal fun warnaTierClan(tier: String): Color = when (tier) {
     "perisai" -> KyoraPrimary
@@ -109,7 +108,7 @@ internal fun LogoClanBulat(
             contentAlignment = Alignment.Center,
         ) {
             BentukBadgeClan(
-                tier = tier.ifBlank { tierDariSeed(tag) },
+                tier = tier.ifBlank { "bulat" },
                 warna = warna,
                 ukuran = ukuran * 0.78f,
             )
@@ -132,17 +131,41 @@ internal fun HeroClanCard(
     onClick: (() -> Unit)? = null,
 ) {
     val bentuk = RoundedCornerShape(24.dp)
-    val aksen = warnaClan(clan.id)
+    val aksen = warnaIdentitasClan(clan)
+    val emblemAktif = emblemIdentitasClan(clan, badgeTier.ifBlank { tierDariLevel(level) })
+    val policyLabel = when (clan.joinPolicy) {
+        "approval" -> "Persetujuan"
+        "invite" -> "Undangan"
+        else -> "Terbuka"
+    }
     Column(
         modifier
             .fillMaxWidth()
-            .bannerKacaClan(bentuk)
-            .then(if (onClick != null) Modifier.kyoraClickable(onClick = onClick) else Modifier)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .bannerKacaClan(bentuk, aksen)
+            .then(if (onClick != null) Modifier.kyoraClickable(onClick = onClick) else Modifier),
     ) {
+        if (clan.bannerUrl.isNotBlank()) {
+            Box(Modifier.fillMaxWidth().height(92.dp)) {
+                AsyncImage(
+                    model = clan.bannerUrl,
+                    contentDescription = clan.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(92.dp),
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color(0xCC12101F)))),
+                )
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LogoClanBulat(clan.logoUrl, clan.tag, aksen, 60.dp, tier = badgeTier)
+            LogoClanBulat(clan.logoUrl, clan.tag, aksen, 60.dp, ring = if (level >= 35) KyoraGold else aksen, tier = emblemAktif)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -156,7 +179,17 @@ internal fun HeroClanCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-                TagBadgeGlow(clan.tag, aksen)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TagBadgeGlow(clan.tag, aksen)
+                    Text(
+                        "${labelTier(badgeTier)} · $policyLabel",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (clan.description.isNotBlank()) {
@@ -214,7 +247,8 @@ internal fun HeroClanCard(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(xpLabel, color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text("+${formatRupiah(weeklyXp)} minggu ini", color = ClanUngu, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Text("+${formatRupiah(weeklyXp)} minggu ini", color = aksen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        }
         }
     }
 }
@@ -480,7 +514,29 @@ internal fun BarisAnggotaClan(
                     donorRank = member.donorRank,
                     giveawayRank = member.giveawayRank,
                 )
+                Text(
+                    "Lv.${member.level}",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                if (weeklyXp > 0L) "+${ringkasAngka(weeklyXp)}" else ringkasAngka(totalXp),
+                color = if (weeklyXp > 0L) ClanUngu else KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                if (weeklyXp > 0L) "XP minggu" else "Total XP",
+                color = KyoraMutedForeground,
+                fontSize = 9.5.sp,
+                maxLines = 1,
+            )
         }
     }
 }

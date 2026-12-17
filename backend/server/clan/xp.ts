@@ -4,6 +4,7 @@
  *  Sumber XP ditentukan server (donasi, daily reward, aksi server). Kurva level harus SAMA
  *  dengan `kyora_clan_level_for_xp` di migrasi tahap 3.
  */
+import { petaEquippedGacha } from "./clan.ts";
 import { keBalasan, tidakDitemukan } from "./errors.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
 import {
@@ -147,12 +148,13 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
       if (!clans.length) throw tidakDitemukan("Clan tidak ditemukan.");
 
       const sejakMinggu = new Date(Date.now() - 7 * 86400_000).toISOString();
-      const [progRows, walletRows, membersRows, topContrib, weeklyRows] = await Promise.all([
+      const [progRows, walletRows, membersRows, topContrib, weeklyRows, equippedMap] = await Promise.all([
         deps.rows(`clan_progression?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_wallets?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_members?select=user_id&clan_id=eq.${enc(clanId)}&limit=500`),
         deps.rows(`clan_member_contributions?select=user_id,total_xp,total_donated&clan_id=eq.${enc(clanId)}&order=total_xp.desc,user_id.asc&limit=5`),
         deps.rows(`clan_wallet_ledger?select=amount&clan_id=eq.${enc(clanId)}&tx_type=eq.donation&created_at=gte.${enc(sejakMinggu)}&limit=5000`),
+        petaEquippedGacha(deps, [clanId]),
       ]);
 
       const prog = progRows[0] ?? { xp: 0, level: 1 };
@@ -174,8 +176,18 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
       } catch {
         weeklyRank = null;
       }
+      const eq = equippedMap.get(clanId);
+      const rawClan = clans[0];
       return deps.ok({
-        clan: clans[0],
+        clan: {
+          ...rawClan,
+          join_policy: String(rawClan.join_policy ?? (rawClan.membership_type === "approval" ? "approval" : rawClan.membership_type === "invite_only" ? "invite" : "open")),
+          member_count: membersRows.length,
+          level: infoProg.level,
+          total_xp: infoProg.xp,
+          equipped_color_hex: String(eq?.color_hex ?? ""),
+          equipped_emblem_icon: String(eq?.emblem_icon ?? ""),
+        },
         member_count: membersRows.length,
         progression: infoProg,
         badge_tier: badgeTier(infoProg.level),
