@@ -23,7 +23,7 @@ data class StatusGift(
     val premiumJam: Int = 0,
     /** Batas sisa Premium untuk klaim/gift dalam HARI (bawaan 30, selaras Wibuku). */
     val klaimMaksHari: Int = 30,
-    /** Bonus XP pemberi per hari Premium yang diberikan (5 level = 5.000 XP). */
+    /** Bonus XP pemberi per hari Premium yang diberikan (3 level = 3.000 XP). */
     val xpPerHari: Int = XP_GIFT_PER_HARI,
     /** Pesan dari pemberi. */
     val pesan: String = "",
@@ -57,9 +57,9 @@ data class HasilKirimGift(
     val orang: Int = 1,
 )
 
-/** Bonus untuk PEMBERI gift/giveaway: tiap 1 hari Premium yang diberikan = 5 level = 5.000 XP. */
-const val XP_GIFT_PER_HARI = 5000
-const val LEVEL_GIFT_PER_HARI = 5
+/** Bonus untuk PEMBERI gift/giveaway: tiap 1 hari Premium yang diberikan = 3 level = 3.000 XP. */
+const val XP_GIFT_PER_HARI = 3000
+const val LEVEL_GIFT_PER_HARI = 3
 
 /** Batas giveaway: maks 30 hari per orang dan 100 orang. Sama dengan di server. */
 const val GIFT_MAKS_HARI = 30
@@ -70,7 +70,7 @@ const val GIFT_MAKS_ORANG = 100
 /** "5.000" — pemisah ribuan titik. */
 fun formatAngka(n: Long): String = "%,d".format(java.util.Locale.US, n).replace(',', '.')
 
-/** "+5 Level · 5.000 XP" untuk [days] hari. */
+/** "+3 Level · 3.000 XP" untuk [days] hari. */
 fun labelBonusGift(days: Int, xpPerHari: Int = XP_GIFT_PER_HARI): String {
     val xp = days.toLong() * xpPerHari
     val level = xp / 1000

@@ -1973,16 +1973,14 @@ fun bonusKyrstalPaket(hari: Int): Int = when {
     else -> 0
 }
 
-/** Daftar paket bawaan bila server belum mengirim daftar; selaras dengan Wibuku. */
+/** Daftar paket bawaan bila server belum mengirim daftar; sama dengan server. */
 fun defaultPremiumPackages(): List<PremiumPackage> = listOf(
-    PremiumPackage("1m", "1 Bulan", 12000, 30, "30 hari"),
-    PremiumPackage("3m", "3 Bulan", 30000, 90, "90 hari"),
-    PremiumPackage("6m", "6 Bulan", 55000, 180, "180 hari"),
-    PremiumPackage("12m", "12 Bulan", 99000, 360, "360 hari"),
-    PremiumPackage("60m", "60 Bulan", 475000, 1800, "1800 hari"),
-    PremiumPackage("120m", "120 Bulan", 900000, 3600, "3600 hari"),
-    PremiumPackage("240m", "240 Bulan", 1700000, 7200, "7200 hari"),
-    PremiumPackage("360m", "360 Bulan", 2600000, 10800, "10800 hari"),
+    PremiumPackage("1w", "1 Minggu", 5000, 7, "7 hari"),
+    PremiumPackage("1m", "1 Bulan", 10000, 30, "30 hari"),
+    PremiumPackage("2m", "2 Bulan", 16000, 60, "60 hari"),
+    PremiumPackage("4m", "4 Bulan", 30000, 120, "120 hari"),
+    PremiumPackage("6m", "6 Bulan", 45000, 180, "180 hari"),
+    PremiumPackage("1y", "1 Tahun", 65000, 365, "365 hari"),
 )
 
 /** QRIS pembayaran yang sedang dipakai (diatur Developer Utama di Panel Transaksi). */

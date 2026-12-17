@@ -168,7 +168,7 @@ private val daftarBenefitData = listOf(
         icon = KyoraIcons.Gift,
         judul = "Bonus Kyrstal",
         ringkas = "Tiap pembelian paket memberi Kyrstal untuk gacha border.",
-        detail = "Bonus masuk otomatis saat pembayaranmu disetujui: 1 bulan 1.000, 3 bulan 3.500, 6 bulan 10.000, 12 bulan 20.000, 60 bulan 100.000, 120 bulan 200.000, 240 bulan 400.000, 360 bulan 600.000 Kyrstal. Premium dari gift atau giveaway tidak mendapat bonus ini. Kyrstal dipakai di Gacha Border (1× = 100, 10× = 1.000).",
+        detail = "Bonus masuk otomatis saat pembayaranmu disetujui: 1 minggu 500, 1 bulan 1.000, 2 bulan 3.500, 4 bulan 6.500, 6 bulan 10.000, 1 tahun 20.000 Kyrstal. Premium dari gift atau giveaway tidak mendapat bonus ini. Kyrstal dipakai di Gacha Border (1× = 100, 10× = 1.000).",
     ),
     BenefitPremiumItem(
         id = "xp",

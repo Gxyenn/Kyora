@@ -97,7 +97,7 @@ object XpStore {
 
     /**
      * Bonus XP gift/giveaway untuk PEMBERI sudah dicatat server. Ambil XP terbaru lalu tampilkan
-     * popup naik level versi gift. [bonus] = XP yang dijanjikan (hari × 5.000). Akun owner
+     * popup naik level versi gift. [bonus] = XP yang dijanjikan (hari × 3.000). Akun owner
      * levelnya tetap di server, jadi tidak diberi popup.
      */
     fun catatBonusGift(bonus: Long) {

@@ -99,22 +99,21 @@ tabel Postgres**.
 
 ---
 
-## Paket Premium (selaras Wibuku)
+## Paket Premium
 
 Daftar paket di backend (`PREMIUM_PACKAGES`), tabel `public.packages` (migrasi
-`20270104_kyora_premium_wibuku.sql`), panel, dan aplikasi memakai durasi & harga yang sama
-dengan halaman Premium Wibuku (`https://premium.wibuku.app`):
+`20270107_kyora_paket_harga_baru.sql`), panel, dan aplikasi memakai harga yang sama:
 
-| Paket | Durasi | Harga |
-|---|---|---|
-| 1 Bulan | 30 hari | Rp12.000 |
-| 3 Bulan | 90 hari | Rp30.000 |
-| 6 Bulan | 180 hari | Rp55.000 |
-| 12 Bulan | 360 hari | Rp99.000 |
-| 60 Bulan | 1800 hari | Rp475.000 |
-| 120 Bulan | 3600 hari | Rp900.000 |
-| 240 Bulan | 7200 hari | Rp1.700.000 |
-| 360 Bulan | 10800 hari | Rp2.600.000 |
+| Paket | Durasi | Harga | Bonus Kyrstal |
+|---|---|---|---|
+| 1 Minggu | 7 hari | Rp5.000 | 500 |
+| 1 Bulan | 30 hari | Rp10.000 | 1.000 |
+| 2 Bulan | 60 hari | Rp16.000 | 3.500 |
+| 4 Bulan | 120 hari | Rp30.000 | 6.500 |
+| 6 Bulan | 180 hari | Rp45.000 | 10.000 |
+| 1 Tahun | 365 hari | Rp65.000 | 20.000 |
+
+Giveaway: 1 hari Premium = 3 level untuk pemberi (3.000 XP, 150 Kyrstal) tiap ada yang klaim.
 
 ## Limit gift & klaim Premium (menu **Limit & Reset**)
 

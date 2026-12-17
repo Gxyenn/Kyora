@@ -721,7 +721,7 @@ let skemaXpSiap: Promise<void> | null = null;
  * Didapat dari: (1) menonton — 100 Kyrstal tiap 1 level (1.000 XP tontonan), Premium otomatis
  * 3× karena XP-nya 3×; (2) membeli Premium — bonus tetap per paket ([BONUS_KYRSTAL_PREMIUM]).
  * XP dari gift/giveaway menghasilkan Kyrstal lebih kecil: [KYRSTAL_PER_LEVEL_GIFT] per level yang didapat
- * PEMBERI (1 hari Premium = 5 level), lihat `tambahXpGift`.
+ * PEMBERI (1 hari Premium = 3 level), lihat `tambahXpGift`.
  */
 const SKEMA_KYRSTAL = `
 SELECT pg_advisory_xact_lock(20261214);
@@ -1062,7 +1062,7 @@ function siapkanSkemaSuka(): Promise<void> {
  * terbaca di semua layar (chat, komentar, leaderboard) tanpa mengubah query lain. Gaya pita &
  * warna centang disimpan di `admin_tag_style` seperti moderator, tapi TANPA akses panel admin.
  */
-const HARGA_PREMIUM = 12000; // paket termurah (1 Bulan = 30 hari, selaras Wibuku)
+const HARGA_PREMIUM = 5000; // paket termurah (1 Minggu = 7 hari)
 const DURASI_PREMIUM_MS = 30 * 24 * 3600 * 1000;
 const TAG_PREMIUM = "PREMIUM";
 type PaketPremium = {
@@ -1078,21 +1078,21 @@ type PaketPremium = {
  * Harga di Kyora tetap dalam Rupiah; pembayaran memakai QRIS dinamis per nominal.
  */
 const PREMIUM_PACKAGES: readonly PaketPremium[] = [
-  { id: "1m", name: "1 Bulan", price: 12000, duration_days: 30, duration_label: "30 hari" },
+  { id: "1w", name: "1 Minggu", price: 5000, duration_days: 7, duration_label: "7 hari" },
+  { id: "1m", name: "1 Bulan", price: 10000, duration_days: 30, duration_label: "30 hari" },
+  { id: "2m", name: "2 Bulan", price: 16000, duration_days: 60, duration_label: "60 hari" },
+  { id: "4m", name: "4 Bulan", price: 30000, duration_days: 120, duration_label: "120 hari" },
+  { id: "6m", name: "6 Bulan", price: 45000, duration_days: 180, duration_label: "180 hari" },
+  { id: "1y", name: "1 Tahun", price: 65000, duration_days: 365, duration_label: "365 hari" },
+];
+/** Paket lama (gaya Wibuku) tetap dikenali supaya APK versi sebelumnya tidak langsung gagal saat checkout. */
+const PREMIUM_PACKAGES_LAMA: readonly PaketPremium[] = [
   { id: "3m", name: "3 Bulan", price: 30000, duration_days: 90, duration_label: "90 hari" },
-  { id: "6m", name: "6 Bulan", price: 55000, duration_days: 180, duration_label: "180 hari" },
   { id: "12m", name: "12 Bulan", price: 99000, duration_days: 360, duration_label: "360 hari" },
   { id: "60m", name: "60 Bulan", price: 475000, duration_days: 1800, duration_label: "1800 hari" },
   { id: "120m", name: "120 Bulan", price: 900000, duration_days: 3600, duration_label: "3600 hari" },
   { id: "240m", name: "240 Bulan", price: 1700000, duration_days: 7200, duration_label: "7200 hari" },
   { id: "360m", name: "360 Bulan", price: 2600000, duration_days: 10800, duration_label: "10800 hari" },
-];
-/** Paket lama tetap dikenali supaya APK versi sebelumnya tidak langsung gagal saat checkout. */
-const PREMIUM_PACKAGES_LAMA: readonly PaketPremium[] = [
-  { id: "1w", name: "1 Minggu", price: 5000, duration_days: 7, duration_label: "1 Minggu" },
-  { id: "2m", name: "2 Bulan", price: 15000, duration_days: 60, duration_label: "2 Bulan" },
-  { id: "4m", name: "4 Bulan", price: 30000, duration_days: 120, duration_label: "4 Bulan" },
-  { id: "1y", name: "1 Tahun", price: 65000, duration_days: 365, duration_label: "1 Tahun" },
 ];
 function cariPaketPremium(id: string): PaketPremium | null {
   const k = id.trim().toLowerCase();
@@ -1485,8 +1485,8 @@ function premiumAktifDari(v: unknown): boolean {
   return Number.isFinite(t) && t > Date.now();
 }
 
-/** Bonus XP untuk PEMBERI gift/giveaway: tiap 1 hari Premium yang diberikan = 5 level (1.000 XP per level) = 5.000 XP. */
-const XP_GIFT_PER_HARI = 5000;
+/** Bonus XP untuk PEMBERI gift/giveaway: tiap 1 hari Premium yang diberikan = 3 level (1.000 XP per level) = 3.000 XP. */
+const XP_GIFT_PER_HARI = 3000;
 
 // deno-lint-ignore no-explicit-any
 async function dbGift<T>(kerja: (tx: any) => Promise<T>): Promise<T> {
@@ -1807,7 +1807,7 @@ async function tambahPremiumKlaim(userId: string, menit: number, maksHari: numbe
 }
 
 /**
- * Beri bonus XP gift/giveaway ke akun PEMBERI: [hari] × 5.000 XP (= hari × 5 level), plus Kyrstal
+ * Beri bonus XP gift/giveaway ke akun PEMBERI: [hari] × 3.000 XP (= hari × 3 level), plus Kyrstal
  * [KYRSTAL_PER_LEVEL_GIFT] per level itu.
  * Penambahan atomik (INSERT … ON CONFLICT); `updated_at` sengaja tidak disentuh supaya
  * perhitungan detik tontonan di `kyora_add_xp` tidak terganggu.
@@ -1822,7 +1822,7 @@ async function tambahXpGift(userId: string, hari: number): Promise<number> {
       VALUES (${userId}, ${xp}, now() - interval '1 hour')
       ON CONFLICT (user_id) DO UPDATE SET xp = public.user_xp.xp + EXCLUDED.xp`
   );
-  // Level naik dari gift ikut memberi Kyrstal (1 hari = 5 level = 250 Kyrstal). Kegagalan hanya dicatat:
+  // Level naik dari gift ikut memberi Kyrstal (1 hari = 3 level = 150 Kyrstal). Kegagalan hanya dicatat:
   // gift & XP-nya sudah berhasil dan tidak boleh ikut gagal.
   const kyrstal = Math.floor(xp / 1000) * KYRSTAL_PER_LEVEL_GIFT;
   if (kyrstal > 0) {
@@ -2060,7 +2060,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number; har
   }
   const jam = Math.max(1, Math.round(menit / 60)); // dilaporkan ke aplikasi (kompatibilitas)
   const hari = Math.max(1, Math.floor(menit / MENIT_PER_HARI));
-  // Bonus XP untuk PEMBERI giveaway, tiap ada yang berhasil klaim: 1 hari = 5 level (5.000 XP).
+  // Bonus XP untuk PEMBERI giveaway, tiap ada yang berhasil klaim: 1 hari = 3 level (3.000 XP).
   // Slot yang tidak diklaim (dikembalikan) tidak memberi XP. Kegagalan XP hanya dicatat.
   await tambahXpGift(String(g.from_id), Number(g.days)).catch((e) => {
     console.error("[kyora] bonus XP pemberi giveaway gagal:", (e as Error).message);

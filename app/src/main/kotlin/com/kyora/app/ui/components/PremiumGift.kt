@@ -345,7 +345,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             Text("${s.claimed}/${s.slots} sudah diklaim", color = KyoraMutedForeground, fontSize = 11.sp)
         }
 
-        // Bonus XP milik PEMBERI: 5 level (5.000 XP) per hari yang berhasil diklaim orang lain.
+        // Bonus XP milik PEMBERI: 3 level (3.000 XP) per hari yang berhasil diklaim orang lain.
         if (s.own) ChipBonusXp("Bonusmu ${labelBonusGift(s.days * s.claimed, s.xpPerHari)}")
 
         val keterangan = when {
