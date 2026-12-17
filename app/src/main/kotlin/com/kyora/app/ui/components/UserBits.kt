@@ -316,20 +316,29 @@ fun LencanaPeran(
     rataKanan: Boolean = false,
     /** `true` = badge rata tengah (halaman profil). Dua baris, masing-masing di tengah. */
     rataTengah: Boolean = false,
+    /** `true` = tampilkan lengkap (Moderator/Admin + Top LB + Clan), khusus di halaman Profil. */
+    tampilkanSemuaLencana: Boolean = false,
 ) {
     val catatan = com.kyora.app.data.ProfilLencana[userId]
     @Suppress("NAME_SHADOWING")
     val tag = catatan?.tag ?: tag
     @Suppress("NAME_SHADOWING")
     val devTagStyle = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
+    @Suppress("NAME_SHADOWING")
+    val adminTagStyle = catatan?.adminTagStyle?.ifBlank { null } ?: adminTagStyle
+    val levelRankEfektif = catatan?.levelRank ?: levelRank
+    val giveawayRankEfektif = catatan?.giveawayRank ?: giveawayRank
     val developer = !hanyaPeringkat && (
         isOwner || catatan?.developer == true ||
             tag.trim().equals("developer", ignoreCase = true)
         )
-    // Title Moderator/Admin dan pita Top Leaderboard disembunyikan;
-    // setiap pengguna yang bergabung di clan menampilkan Badge Clan lengkung seragam.
+    val admin = tampilkanSemuaLencana && !hanyaPeringkat &&
+        ((catatan?.role ?: role) == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
+    val tagTampil = tampilkanSemuaLencana && !hanyaPeringkat && tag.isNotBlank() && !adalahTagPremium(tag)
+    val peranTampil = developer || admin
+    val tagPeringkatSemua = if (tampilkanSemuaLencana) daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif) else emptyList()
     val lencanaClan = if (hanyaPeringkat) null else com.kyora.app.data.LencanaClanStore[userId]
-    if (!developer && lencanaClan == null) return
+    if (!peranTampil && !tagTampil && tagPeringkatSemua.isEmpty() && lencanaClan == null) return
 
     val susunan = when {
         rataTengah -> Alignment.CenterHorizontally
@@ -341,24 +350,39 @@ fun LencanaPeran(
         rataKanan -> Arrangement.spacedBy(5.dp, Alignment.End)
         else -> Arrangement.spacedBy(5.dp, Alignment.Start)
     }
-    Row(
+    Column(
         modifier = Modifier.padding(start = jarakAwal),
-        horizontalArrangement = susunanBaris,
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = susunan,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (developer) {
-            if (denganMedali) {
-                DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
+        if (peranTampil || tagTampil || lencanaClan != null) {
+            Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
+                if (peranTampil || tagTampil) {
+                    if (peranTampil && denganMedali) {
+                        if (developer) DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
+                        else AdminBadge(size = (fontSize + 3f).dp)
+                    }
+                    val gaya = when {
+                        developer -> devTagStyle.ifBlank { "amber.kapsul.none" }
+                        admin -> adminTagStyle.ifBlank { "azure.kapsul.none" }
+                        else -> "slate.kapsul.none"
+                    }
+                    TagDevBanner(
+                        style = gayaTagDev(gaya),
+                        teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
+                        fontSize = fontSize,
+                        tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
+                    )
+                }
+                if (lencanaClan != null) {
+                    com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = fontSize)
+                }
             }
-            TagDevBanner(
-                style = gayaTagDev(devTagStyle.ifBlank { "amber.kapsul.none" }),
-                teks = "DEVELOPER",
-                fontSize = fontSize,
-                tingkat = TingkatTagDev.DEVELOPER,
-            )
         }
-        if (lencanaClan != null) {
-            com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = fontSize)
+        if (tagPeringkatSemua.isNotEmpty()) {
+            Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
+                TagPeringkatSemua(levelRank = levelRankEfektif, giveawayRank = giveawayRankEfektif, fontSize = fontSize)
+            }
         }
     }
 }

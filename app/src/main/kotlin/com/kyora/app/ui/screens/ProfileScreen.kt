@@ -549,7 +549,9 @@ private fun IdentityCard(
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             val punyaLencanaClan = com.kyora.app.data.LencanaClanStore[userId] != null
-            if (sebagaiDeveloper || punyaLencanaClan) {
+            val punyaAdmin = role == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank())
+            val punyaPeringkat = com.kyora.app.ui.components.daftarTagPeringkat(levelRank, giveawayRank).isNotEmpty()
+            if (sebagaiDeveloper || punyaAdmin || punyaLencanaClan || punyaPeringkat) {
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = sebagaiDeveloper,
                     role = role,
@@ -564,6 +566,7 @@ private fun IdentityCard(
                     donorRank = donorRank,
                     giveawayRank = giveawayRank,
                     rataTengah = true,
+                    tampilkanSemuaLencana = true,
                 )
             } else {
                 Text(

@@ -893,7 +893,9 @@ private fun RoleChips(
     giveawayRank: Int = 0,
 ) {
     val punyaLencanaClan = com.kyora.app.data.LencanaClanStore[userId] != null
-    if (isOwner || isDeveloper || punyaLencanaClan) {
+    val punyaAdmin = isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank())
+    val punyaPeringkat = daftarTagPeringkat(levelRank, giveawayRank).isNotEmpty()
+    if (isOwner || isDeveloper || punyaAdmin || punyaLencanaClan || punyaPeringkat) {
         LencanaPeran(
             isOwner = isOwner || isDeveloper,
             role = role,
@@ -907,6 +909,7 @@ private fun RoleChips(
             donorRank = donorRank,
             giveawayRank = giveawayRank,
             rataTengah = true,
+            tampilkanSemuaLencana = true,
         )
         return
     }
