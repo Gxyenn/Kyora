@@ -119,12 +119,12 @@ internal fun PapanClan(
             }
         }
 
-        if (metric != "level") item {
+        item {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf("weekly" to "Mingguan", "monthly" to "Bulanan", "all" to "Semua").forEach { (k, label) ->
+                listOf("weekly" to "Mingguan", "monthly" to "Bulanan", "all" to "Keseluruhan").forEach { (k, label) ->
                     val aktif = period == k
                     Text(
                         label,

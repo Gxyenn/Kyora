@@ -79,8 +79,8 @@ android {
         // Skema ini harus SAMA dengan yang dipakai Edge Function saat membaca tag rilis
         // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
         //
-        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 28901
-        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.89.1"
+        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 29000
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.90.0"
 
         // Alamat server Kyora (VPS). Isi variabel KYORA_BACKEND_URL, contoh https://domain-kamu.com/functions/v1/kyora
         val backendUrl = (System.getenv("KYORA_BACKEND_URL")?.trim()?.trimEnd('/'))

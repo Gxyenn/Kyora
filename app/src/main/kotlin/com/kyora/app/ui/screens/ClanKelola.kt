@@ -612,7 +612,7 @@ internal fun SheetAksiAnggota(
     clanId: String,
     myData: ClanMeData,
     m: ClanMemberItem,
-    xp: Long,
+    kontribusiDonasi: Long,
     onDismiss: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onChanged: () -> Unit,
@@ -628,7 +628,7 @@ internal fun SheetAksiAnggota(
     val bisaUbahRole = perms.contains("change_role") && peringkatJabatan(myRole) > peringkatJabatan(m.role)
     val teman = m.userId != myId
     KyoraSheet(onDismiss = { if (konfirmasi == null) onDismiss() }, permukaanKaca = true) {
-        SheetHeader(m.name, "Lv.${m.level} · ${xp} XP", ClanIcons.RoleMember)
+        SheetHeader(m.name, "Kontribusi ${kontribusiDonasi} Kyrstal", ClanIcons.RoleMember)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 48.dp)

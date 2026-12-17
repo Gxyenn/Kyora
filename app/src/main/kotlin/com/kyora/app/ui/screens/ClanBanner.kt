@@ -1,14 +1,11 @@
 package com.kyora.app.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,10 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +32,7 @@ import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
+import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 
 /** Warna identitas clan: tetap untuk ID yang sama, supaya tiap clan punya ciri sendiri. */
@@ -47,17 +42,16 @@ internal fun warnaClan(id: String): Color {
     return palet[Math.floorMod(id.hashCode(), palet.size)]
 }
 
-/** Lambang clan: logo bila ada, kalau tidak huruf TAG di atas gradien warna clan. */
+/** Lambang clan: logo bila ada, kalau tidak huruf TAG di atas latar warna clan. */
 @Composable
 internal fun EmblemClan(logoUrl: String, tag: String, warna: Color, ukuran: Dp) {
-    val bentuk = RoundedCornerShape(ukuran * 0.3f)
+    val bentuk = RoundedCornerShape(ukuran * 0.28f)
     Box(
         Modifier
             .size(ukuran)
             .clip(bentuk)
             .background(KyoraCard)
-            .background(Brush.linearGradient(listOf(warna.copy(alpha = 0.55f), warna.copy(alpha = 0.14f))))
-            .border(1.5.dp, warna.copy(alpha = 0.85f), bentuk),
+            .background(warna.copy(alpha = 0.28f)),
         contentAlignment = Alignment.Center,
     ) {
         if (logoUrl.isNotBlank()) {
@@ -80,8 +74,8 @@ internal fun EmblemClan(logoUrl: String, tag: String, warna: Color, ukuran: Dp) 
 }
 
 /**
- * Banner Clan: sampul (gambar clan, atau motif warna clan bila belum diunggah), lambang, nama,
- * level, jumlah anggota, dan bar XP opsional.
+ * Banner Clan ringkas: sampul (bila ada), lambang, nama, level, dan jumlah anggota.
+ * Tidak menampilkan XP mentah; progres level tetap dihitung di backend.
  */
 @Composable
 internal fun BannerClanProfil(
@@ -92,7 +86,7 @@ internal fun BannerClanProfil(
     keteranganXp: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    val bentuk = RoundedCornerShape(28.dp)
+    val bentuk = RoundedCornerShape(22.dp)
     val aksen = warnaClan(clan.id)
     Column(
         modifier
@@ -101,94 +95,59 @@ internal fun BannerClanProfil(
             .background(KyoraCard)
             .then(if (onClick != null) Modifier.kyoraClickable(onClick = onClick) else Modifier),
     ) {
-        Box(Modifier.fillMaxWidth().height(116.dp).kilauBanner(aksen)) {
-            Canvas(Modifier.matchParentSize()) {
-                drawRect(Brush.linearGradient(listOf(aksen.copy(alpha = 0.55f), aksen.copy(alpha = 0.10f))))
-                val pusat = Offset(size.width * 0.82f, size.height * 0.45f)
-                for (i in 1..4) {
-                    drawCircle(
-                        Color.White.copy(alpha = 0.11f - i * 0.02f),
-                        radius = size.height * 0.28f * i,
-                        center = pusat,
-                        style = Stroke(1.5.dp.toPx()),
-                    )
-                }
-                val jarak = 22.dp.toPx()
-                var x = -size.height
-                while (x < size.width * 0.5f) {
-                    drawLine(Color.White.copy(alpha = 0.06f), Offset(x, size.height), Offset(x + size.height, 0f), 5.dp.toPx())
-                    x += jarak
-                }
-            }
-            if (clan.bannerUrl.isNotBlank()) {
+        if (clan.bannerUrl.isNotBlank()) {
+            Box(Modifier.fillMaxWidth().height(100.dp)) {
                 AsyncImage(
                     model = clan.bannerUrl,
                     contentDescription = clan.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.fillMaxWidth().height(100.dp),
                 )
-            } else {
+            }
+        } else {
+            Box(
+                Modifier.fillMaxWidth().height(68.dp).background(aksen.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
                 Icon(
                     ClanIcons.ClanCrestActive,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.22f),
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 30.dp).size(72.dp),
+                    tint = aksen.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(end = 20.dp).size(46.dp),
                 )
             }
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, KyoraCard))))
-            Text(
-                "LV.$level",
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0x99000000))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
         }
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EmblemClan(clan.logoUrl, clan.tag, aksen, 62.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                EmblemClan(clan.logoUrl, clan.tag, aksen, 56.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         clan.name,
                         color = KyoraForeground,
-                        fontSize = 19.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "[${clan.tag}] · ${clan.memberCount}/${clan.maxMembers} anggota",
-                        color = aksen,
+                        "[${clan.tag}] · Level $level · ${clan.memberCount}/${clan.maxMembers} anggota",
+                        color = KyoraMutedForeground,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
             }
-            if (clan.description.isNotBlank()) {
-                Text(
-                    clan.description,
-                    color = KyoraForeground.copy(alpha = 0.72f),
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
             if (progres != null) {
-                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))) {
-                    Box(Modifier.fillMaxWidth(progres.coerceIn(0f, 1f)).fillMaxHeight().background(aksen))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
+                    Box(Modifier.fillMaxWidth(progres.coerceIn(0f, 1f)).height(6.dp).background(aksen))
                 }
             }
             if (keteranganXp != null) {
-                Text(keteranganXp, color = KyoraForeground.copy(alpha = 0.6f), fontSize = 11.sp)
+                Text(keteranganXp, color = KyoraMutedForeground, fontSize = 11.sp)
             }
         }
     }
