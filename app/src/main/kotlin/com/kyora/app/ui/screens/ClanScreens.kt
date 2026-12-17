@@ -729,14 +729,6 @@ internal fun ClanDetailView(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 120.dp + RuangBawah.mini),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (onBackToList != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.kyoraClickable(onClick = onBackToList).padding(vertical = 4.dp)) {
-                        Icon(KyoraIcons.ArrowBack, contentDescription = "Kembali", tint = KyoraForeground, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Kembali ke daftar clan", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
                 HeroClanCard(
                     clan = p.clan.copy(memberCount = p.memberCount),
                     level = p.progression.level,
