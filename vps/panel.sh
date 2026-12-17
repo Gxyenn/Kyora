@@ -1290,6 +1290,55 @@ ubah_env() { # ubah_env KUNCI "keterangan"
   fi
 }
 
+jalankan_langkah() { # jalankan_langkah "[1/5] Label" perintah...
+  local label="$1"; shift
+  local log pid rc mulai kini detik i=0
+  local -a frame=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+  log="$(mktemp)" || return 1
+  mulai=$(date +%s)
+  "$@" >"$log" 2>&1 &
+  pid=$!
+  if [ -t 1 ]; then
+    printf '\033[?25l'
+    while kill -0 "$pid" 2>/dev/null; do
+      kini=$(date +%s); detik=$((kini - mulai))
+      printf '\r  %s%s%s %s %s(%ds)%s\033[K' "$C_BIRU" "${frame[$((i % 10))]}" "$C_MATI" "$label" "$C_REDUP" "$detik" "$C_MATI"
+      i=$((i + 1))
+      sleep 0.1
+    done
+    printf '\033[?25h'
+  else
+    printf '  ... %s\n' "$label"
+  fi
+  wait "$pid"; rc=$?
+  kini=$(date +%s); detik=$((kini - mulai))
+  if [ "$rc" -eq 0 ]; then
+    printf '\r  %s✓%s %s %s(%ds)%s\033[K\n' "$C_HIJAU" "$C_MATI" "$label" "$C_REDUP" "$detik" "$C_MATI"
+    rm -f "$log"
+    return 0
+  fi
+  printf '\r  %s✗%s %s %s(%ds)%s\033[K\n' "$C_MERAH" "$C_MATI" "$label" "$C_REDUP" "$detik" "$C_MATI" >&2
+  printf '\n  %sxx Update GAGAL pada langkah: %s%s\n' "$C_MERAH" "$label" "$C_MATI" >&2
+  tail -n 20 "$log" | sed 's/^/    /' >&2
+  printf '  Backend yang lama tetap berjalan. Perbaiki penyebabnya lalu ulangi.\n' >&2
+  rm -f "$log"
+  return 1
+}
+
+perbarui_backend() {
+  # Migrasi database dijalankan SEBELUM build: backend baru tidak boleh hidup di skema lama.
+  printf '%sPerbarui Backend%s  (git pull → migrasi → build → reload)\n\n' "$C_TEBAL" "$C_MATI"
+  jalankan_langkah "[1/5] Menarik pembaruan repo (git pull)" git -C "$DIR/.." pull --ff-only || return 1
+  jalankan_langkah "[2/5] Menerapkan migrasi database" bash "$DIR/migrasi.sh" || return 1
+  jalankan_langkah "[3/5] Membangun ulang & menyalakan backend (kyora)" dc up -d --build kyora || return 1
+  jalankan_langkah "[4/5] Memuat ulang PostgREST" dc restart postgrest || return 1
+  jalankan_langkah "[5/5] Memuat ulang Caddy" dc restart caddy || return 1
+  # Panel yang sedang jalan masih memakai kode lama: muat ulang supaya menu baru muncul.
+  printf '\n  %sok Update selesai.%s Panel akan dibuka ulang.\n' "$C_HIJAU" "$C_MATI"
+  jeda
+  exec bash "$DIR/panel.sh"
+}
+
 menu_server() {
   while pilih "Server & Domain" "Ganti domain / IP" "Cek DNS domain" "Restart service" "Lihat log" \
       "Backup penuh" "Run SQL (sql/ baru)" "Email Developer utama" "Email admin bawaan" \
@@ -1304,23 +1353,7 @@ menu_server() {
       6) ubah_env KYORA_OWNER_EMAILS "Email Developer utama (pisahkan dengan koma). Akunnya harus sudah pernah login." ;;
       7) ubah_env KYORA_ADMIN_EMAILS "Email admin bawaan (pisahkan dengan koma)." ;;
       8) menu_env ;;
-      9) local keluaran
-         # Migrasi database dijalankan SEBELUM build: backend baru tidak boleh hidup di skema lama.
-         # Seluruh keluarannya ditangkap supaya saat gagal panel bisa menunjukkan penyebabnya.
-         if keluaran="$(git -C "$DIR/.." pull --ff-only 2>&1)" \
-            && keluaran+="$( { echo '  Menerapkan migrasi database...'; bash "$DIR/migrasi.sh"; } 2>&1)" \
-            && keluaran+="$(dc up -d --build kyora 2>&1)" \
-            && keluaran+="$(dc restart postgrest 2>&1)" \
-            && keluaran+="$(dc restart caddy 2>&1)"; then
-           # Panel yang sedang jalan masih memakai kode lama: muat ulang supaya menu baru muncul.
-           printf '\n  Update selesai. Panel akan dibuka ulang.\n'
-           jeda
-           exec bash "$DIR/panel.sh"
-         else
-           printf '  %sxx Update GAGAL. Pesan dari perintah:%s\n' "$C_MERAH" "$C_MATI" >&2
-           printf '%s\n' "$keluaran" | tail -n 20 | sed 's/^/    /' >&2
-           printf '  Backend yang lama tetap berjalan. Perbaiki penyebabnya lalu ulangi.\n' >&2
-         fi ;;
+      9) perbarui_backend ;;
     esac
     jeda
   done

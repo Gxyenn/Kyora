@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,8 +94,6 @@ import java.util.UUID
 private enum class HubTab(val label: String) {
     BERANDA("Beranda"),
     CHAT("Chat"),
-    HALL("Hall"),
-    GACHA("Gacha"),
     PERINGKAT("Peringkat"),
 }
 
@@ -168,7 +165,6 @@ fun ClanHubScreen(
     var myLoading by remember { mutableStateOf(true) }
     var myError by remember { mutableStateOf<String?>(null) }
     var clanConfig by remember { mutableStateOf(ClanConfig()) }
-    var walletBalance by remember { mutableLongStateOf(0L) }
     var refreshKey by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) { api.getConfig().onSuccess { clanConfig = it } }
@@ -190,19 +186,7 @@ fun ClanHubScreen(
         ClanIconPreviewScreen(onBack = { showIconPreview = false })
         return
     }
-
-    val myClan = myData?.clan
-    if (myClan != null && tab == HubTab.HALL && detailClanId == null) {
-        BackHandler { tab = HubTab.BERANDA }
-        ClanHallScreen(
-            api = api,
-            clanId = myClan.id,
-            isHost = myData?.role == "leader" || myData?.role == "vice",
-            onBack = { tab = HubTab.BERANDA },
-        )
-        return
-    }
-
+    val dataClan = myData
     BackHandler {
         if (detailClanId != null) {
             detailClanId = null
@@ -216,11 +200,8 @@ fun ClanHubScreen(
     Column(modifier = Modifier.fillMaxSize().kyoraAmbientGlow()) {
         com.kyora.app.ui.components.KyoraPageTitle(
             title = when {
-                detailClanId != null -> "Detail Clan"
-                myClan != null && tab == HubTab.BERANDA -> ""
-                myClan != null && tab == HubTab.CHAT -> "Chat Clan"
-                myClan != null && tab == HubTab.GACHA -> "Gacha Clan"
-                myClan != null && tab == HubTab.PERINGKAT -> "Peringkat Clan"
+                myData?.clan != null && tab == HubTab.CHAT -> "Chat Clan"
+                myData?.clan != null && tab == HubTab.PERINGKAT -> "Peringkat Clan"
                 else -> "Clan"
             },
             onBack = {
@@ -233,18 +214,7 @@ fun ClanHubScreen(
             modifier = Modifier.padding(horizontal = 16.dp),
             ringkas = true,
             actions = {
-                if (myClan != null && detailClanId == null && tab == HubTab.BERANDA) {
-                    Box(
-                        Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(ClanKaca)
-                            .kyoraClickable { showKelola = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(KyoraIcons.MoreVert, contentDescription = "Menu Clan", tint = KyoraForeground, modifier = Modifier.size(20.dp))
-                    }
-                } else if (myClan == null && !myLoading) {
+                if (myData?.clan == null && !myLoading) {
                     Text(
                         "+ Buat Clan",
                         color = Color.White,
@@ -272,9 +242,16 @@ fun ClanHubScreen(
                 onBackToList = { detailClanId = null },
             )
         } else {
-            // Segmented tab atas hanya tampil saat belum punya clan (Beranda | Peringkat)
-            if (!myLoading && myData != null && myClan == null) {
-                val daftarTab = listOf(HubTab.BERANDA to "Beranda", HubTab.PERINGKAT to "Peringkat")
+            if (!myLoading && myData != null) {
+                val daftarTab = if (myData?.clan != null) {
+                    listOf(
+                        HubTab.BERANDA to "Beranda",
+                        HubTab.CHAT to "Chat",
+                        HubTab.PERINGKAT to "Peringkat",
+                    )
+                } else {
+                    listOf(HubTab.BERANDA to "Beranda", HubTab.PERINGKAT to "Peringkat")
+                }
                 if (daftarTab.none { it.first == tab }) tab = HubTab.BERANDA
                 SegmentedTabClan(
                     items = daftarTab.map { it.first.name to it.second },
@@ -282,20 +259,19 @@ fun ClanHubScreen(
                     onSelect = { kode -> HubTab.entries.firstOrNull { it.name == kode }?.let { tab = it } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.height(6.dp))
             }
+            Spacer(Modifier.height(6.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    HubTab.BERANDA -> if (myClan != null) ClanSayaBeranda(
+                    HubTab.BERANDA -> if (myData?.clan != null) ClanSayaBeranda(
                         api = api,
                         myData = myData!!,
                         refreshKey = refreshKey,
                         onOpenProfile = onOpenProfile,
+                        onOpenDetail = { detailClanId = it },
+                        onOpenKelola = { showKelola = true },
                         onOpenChat = { tab = HubTab.CHAT },
-                        onOpenHall = { tab = HubTab.HALL },
-                        onOpenGacha = { tab = HubTab.GACHA },
                         onOpenPeringkat = { tab = HubTab.PERINGKAT },
-                        onWalletLoaded = { walletBalance = it },
                         onChanged = { refreshKey++ },
                     ) else ClanBerandaTab(
                         api = api,
@@ -308,7 +284,8 @@ fun ClanHubScreen(
                         onOpenCreate = { showCreateDialog = true },
                     )
                     HubTab.CHAT -> {
-                        if (myClan == null) {
+                        val cid = myData?.clan?.id
+                        if (cid == null) {
                             ClanStateCard(
                                 icon = ClanIcons.ClanChat,
                                 title = "Belum Ada Clan",
@@ -319,28 +296,13 @@ fun ClanHubScreen(
                         } else {
                             ClanChatTab(
                                 api = api,
-                                clanId = myClan.id,
+                                clanId = cid,
                                 isMember = true,
                                 canModerate = myData?.permissions?.contains("moderate_chat") == true,
                                 onOpenProfile = onOpenProfile,
                             )
                         }
                     }
-                    HubTab.GACHA -> {
-                        if (myClan == null) {
-                            tab = HubTab.BERANDA
-                        } else {
-                            ClanGachaScreen(
-                                api = api,
-                                clanId = myClan.id,
-                                clanTag = myClan.tag,
-                                canManage = myData?.role == "leader" || myData?.role == "vice",
-                                walletBalance = walletBalance,
-                                onChanged = { refreshKey++ },
-                            )
-                        }
-                    }
-                    HubTab.HALL -> Unit
                     HubTab.PERINGKAT -> PapanClan(api = api, onSelectClan = { detailClanId = it })
                 }
             }
@@ -352,12 +314,7 @@ fun ClanHubScreen(
         KelolaClanSheet(
             api = api,
             myData = dataKelola,
-            walletBalance = walletBalance,
             onDismiss = { showKelola = false },
-            onOpenGacha = {
-                showKelola = false
-                tab = HubTab.GACHA
-            },
             onChanged = { refreshKey++ },
             onLeftOrDisbanded = {
                 showKelola = false
@@ -885,63 +842,7 @@ internal fun ClanDetailView(
                     }
                 }
 
-                if (isMyClan) {
-                    // Kas & riwayat transaksi
-                    DetailKartu("Kas & Riwayat Transaksi", ClanIcons.WalletHexActive) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Saldo kas", color = KyoraMutedForeground, fontSize = 11.sp)
-                                Text("${formatRupiah(p.wallet.balance)} Kyrstal", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Black)
-                            }
-                            TombolKecil("Donasi", ClanUnguPenuh) { showDonateDialog = true }
-                        }
-                        val ledger = walletInfo?.second.orEmpty()
-                        if (ledger.isEmpty()) {
-                            Text("Belum ada transaksi.", color = KyoraMutedForeground, fontSize = 12.sp)
-                        } else {
-                            ledger.take(15).forEach { l ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(l.note.ifBlank { labelTxType(l.txType) }, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${labelTxType(l.txType)} · ${waktuRelatifIso(l.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
-                                    }
-                                    val keluar = l.txType == "spend" || l.txType == "cosmetic_purchase" || l.txType == "gacha_pull" || l.txType == "identity_change"
-                                    Text(
-                                        "${if (keluar) "-" else "+"}${l.amount}",
-                                        color = if (keluar) KyoraDestructive else KyoraSuccess,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                    }
 
-                    // Gacha
-                    DetailKartu("Gacha", ClanIcons.CosmeticBadge) {
-                        GachaClanContent(
-                            api = api,
-                            clanId = clanId,
-                            canManage = myData?.role == "leader" || myData?.role == "vice",
-                            walletBalance = p.wallet.balance,
-                            onChanged = { reloadKey++; onChanged() },
-                        )
-                    }
-
-                    // Riwayat aktivitas
-                    DetailKartu("Riwayat Aktivitas", ClanIcons.ActivityPulse) {
-                        if (activities.isEmpty()) {
-                            Text("Belum ada aktivitas.", color = KyoraMutedForeground, fontSize = 12.sp)
-                        } else {
-                            activities.take(15).forEach { act ->
-                                Column {
-                                    Text("${labelAktivitas(act.actionType)} · ${act.summary}", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${act.actorName ?: "Sistem"} · ${waktuRelatifIso(act.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
-                                }
-                            }
-                        }
-                    }
-                }
 
                 if (isMyClan) {
                     val ketua = myData?.role == "leader"
