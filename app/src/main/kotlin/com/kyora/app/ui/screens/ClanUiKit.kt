@@ -464,13 +464,6 @@ internal fun BarisAnggotaClan(
                     giveawayRank = member.giveawayRank,
                 )
             }
-            Text(
-                "${formatRupiah(weeklyXp)} EXP minggu ini · total ${formatRupiah(totalXp)}",
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

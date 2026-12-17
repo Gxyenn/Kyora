@@ -665,8 +665,6 @@ internal fun ClanDetailView(
     var walletInfo by remember { mutableStateOf<Pair<ClanWalletSummary, List<ClanLedgerItem>>?>(null) }
     var kontribusiDonasi by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var kontribusiInfo by remember { mutableStateOf<Map<String, ClanContributionInfo>>(emptyMap()) }
-    var levels by remember { mutableStateOf<ClanLevelData?>(null) }
-    var detailTab by remember(clanId) { mutableStateOf("anggota") }
     var konfirmasi by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showDonateDialog by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
@@ -697,7 +695,6 @@ internal fun ClanDetailView(
             kontribusiDonasi = report.items.associate { it.userId to it.totalDonated }
         }
         api.getContributionsInfo(clanId).onSuccess { kontribusiInfo = it }
-        api.getLevels(clanId).onSuccess { levels = it }
         api.getAnnouncements(clanId).onSuccess { announcements = it }
         if (isMyClan) {
             api.getDailyReward(clanId).onSuccess { dailyStatus = it }
@@ -787,49 +784,7 @@ internal fun ClanDetailView(
                     }
                 }
 
-                SegmentedTabClan(
-                    items = listOf("anggota" to "Anggota", "level" to "Level"),
-                    selected = detailTab,
-                    onSelect = { detailTab = it },
-                )
-
-                if (detailTab == "anggota") {
-                    val urut = members.sortedWith(
-                        compareByDescending<ClanMemberItem> { peringkatJabatan(it.role) }
-                            .thenByDescending { kontribusiInfo[it.userId]?.weeklyXp ?: 0L }
-                            .thenByDescending { kontribusiInfo[it.userId]?.totalXp ?: 0L }
-                            .thenBy { it.joinedAt },
-                    )
-                    if (urut.isEmpty()) {
-                        Text("Belum ada anggota.", color = KyoraMutedForeground, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp))
-                    } else {
-                        urut.forEach { m ->
-                            val k = kontribusiInfo[m.userId]
-                            BarisAnggotaClan(
-                                member = m,
-                                weeklyXp = k?.weeklyXp ?: 0L,
-                                totalXp = k?.totalXp ?: 0L,
-                                onClick = { onOpenProfile(m.userId) },
-                            )
-                        }
-                    }
-                } else {
-                    val lv = levels
-                    if (lv == null) {
-                        Text("Memuat tingkat clan…", color = KyoraMutedForeground, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp))
-                    } else {
-                        KontenLevelClan(lv)
-                    }
-                }
-
-                // Pengumuman clan (tanpa tabel informasi terpisah)
-                if (p.clan.bulletinText.isNotBlank()) {
-                    DetailKartu("Papan Pengumuman", ClanIcons.AnnouncementMegaphone) {
-                        Text(p.clan.bulletinText, color = KyoraForeground, fontSize = 12.5.sp, lineHeight = 18.sp)
-                    }
-                }
-
-                // Kontributor
+                // Kontributor (3 teratas) di atas daftar anggota
                 DetailKartu("Kontributor", ClanIcons.RoleLeader) {
                     if (p.topContributors.isEmpty()) {
                         Text("Belum ada kontributor.", color = KyoraMutedForeground, fontSize = 12.sp)
@@ -843,6 +798,34 @@ internal fun ClanDetailView(
                                 Text("${k.totalDonated} Kyrstal", color = KyoraMutedForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                }
+
+                // Daftar anggota
+                val urut = members.sortedWith(
+                    compareByDescending<ClanMemberItem> { peringkatJabatan(it.role) }
+                        .thenByDescending { kontribusiInfo[it.userId]?.weeklyXp ?: 0L }
+                        .thenByDescending { kontribusiInfo[it.userId]?.totalXp ?: 0L }
+                        .thenBy { it.joinedAt },
+                )
+                if (urut.isEmpty()) {
+                    Text("Belum ada anggota.", color = KyoraMutedForeground, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp))
+                } else {
+                    urut.forEach { m ->
+                        val k = kontribusiInfo[m.userId]
+                        BarisAnggotaClan(
+                            member = m,
+                            weeklyXp = k?.weeklyXp ?: 0L,
+                            totalXp = k?.totalXp ?: 0L,
+                            onClick = { onOpenProfile(m.userId) },
+                        )
+                    }
+                }
+
+                // Pengumuman clan (tanpa tabel informasi terpisah)
+                if (p.clan.bulletinText.isNotBlank()) {
+                    DetailKartu("Papan Pengumuman", ClanIcons.AnnouncementMegaphone) {
+                        Text(p.clan.bulletinText, color = KyoraForeground, fontSize = 12.5.sp, lineHeight = 18.sp)
                     }
                 }
 
@@ -901,16 +884,6 @@ internal fun ClanDetailView(
                                 }
                             }
                         }
-                    }
-                }
-
-                // Pengaturan — hanya Ketua clan yang dapat mengubahnya
-                DetailKartu("Pengaturan", ClanIcons.LevelOrbit) {
-                    if (isMyClan && myData?.role == "leader") {
-                        Text("Ubah profil, kebijakan join, level minimal, pengumuman, dan pengaturan clan lainnya.", color = KyoraMutedForeground, fontSize = 12.sp)
-                        TombolKecil("Buka Pengaturan Clan", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) { panel = PanelClan.PENGATURAN }
-                    } else {
-                        Text("Pengaturan clan hanya dapat diubah oleh Ketua clan.", color = KyoraMutedForeground, fontSize = 12.sp)
                     }
                 }
 
