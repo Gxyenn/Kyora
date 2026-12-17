@@ -35,7 +35,7 @@ import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 
-/** Papan peringkat clan — tab "Peringkat" di hub Clan. */
+/** Papan peringkat clan di Leaderboard — satu daftar gabungan tanpa pemisahan metrik/periode. */
 @Composable
 internal fun PapanClan(
     api: ClanApi,
@@ -45,18 +45,16 @@ internal fun PapanClan(
     var error by remember { mutableStateOf<String?>(null) }
     var season by remember { mutableStateOf<ClanSeasonInfo?>(null) }
     var items by remember { mutableStateOf<List<ClanLeaderboardItem>>(emptyList()) }
-    var metric by remember { mutableStateOf("xp") }
-    var period by remember { mutableStateOf("all") }
     var reloadKey by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         api.getSeasons().onSuccess { season = it }
     }
 
-    LaunchedEffect(metric, period, reloadKey) {
+    LaunchedEffect(reloadKey) {
         loading = true
         error = null
-        api.getLeaderboard(metric, period).onSuccess {
+        api.getLeaderboard("xp", "all").onSuccess {
             items = it
             loading = false
         }.onFailure {
@@ -90,21 +88,6 @@ internal fun PapanClan(
             }
         }
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("all" to "Semua", "weekly" to "Mingguan", "monthly" to "Bulanan").forEach { (k, label) ->
-                        ChipPilih(label, period == k) { period = k }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("xp" to "EXP", "level" to "Level", "activity" to "Aktivitas").forEach { (k, label) ->
-                        ChipPilih(label, metric == k) { metric = k }
-                    }
-                }
-            }
-        }
-
         when {
             loading -> item { ClanSkeletonList(5) }
             error != null -> item {
@@ -120,22 +103,20 @@ internal fun PapanClan(
                 ClanStateCard(
                     icon = ClanIcons.LeaderboardPodium,
                     title = "Belum Ada Peringkat",
-                    subtitle = "Belum ada clan yang masuk papan peringkat pada periode ini.",
+                    subtitle = "Belum ada clan yang masuk papan peringkat saat ini.",
                 )
             }
             else -> items(items, key = { it.clanId }) { row ->
-                val aksenTeks = when (metric) {
-                    "level" -> "Lv ${row.level} · ${formatRupiah(row.totalXp)} EXP"
-                    "activity" -> "${formatRupiah(row.score)} aktivitas"
-                    else -> "${formatRupiah(row.score)} EXP"
-                }
                 BarisClanPeringkat(
                     peringkat = row.rank,
                     logoUrl = row.logoUrl,
+                    bannerUrl = row.bannerUrl,
+                    equippedColorHex = row.equippedColorHex,
+                    equippedEmblemIcon = row.equippedEmblemIcon,
                     tag = row.tag,
                     nama = row.name,
                     sub = "Lv ${row.level} · ${row.memberCount} anggota",
-                    teksAksen = aksenTeks,
+                    teksAksen = "${formatRupiah(row.totalXp)} EXP",
                     level = row.level,
                     aksenId = row.clanId,
                     onClick = { onSelectClan(row.clanId) },

@@ -8,7 +8,7 @@ import { cekRpcOk, enc, wajibLogin, wajibUuid } from "./validation.ts";
 export function hitungDailyReward(level: number) {
   const lvl = Math.max(1, level);
   return {
-    reward_kyrstal: Math.min(10 + (lvl - 1) * 5, 200),
+    reward_kyrstal: 10 + (lvl - 1) * 5,
     reward_xp: 50 + (lvl - 1) * 10,
   };
 }

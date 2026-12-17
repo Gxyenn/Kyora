@@ -26,8 +26,8 @@ export const penanganWallet: PenanganRute = async (k: KonteksClan) => {
       const clanId = wajibUuid(matchDonate[1], "ID clan");
       const body = await deps.readBody();
       const amount = Number(body.amount);
-      if (!Number.isInteger(amount) || amount < 1 || amount > 100000) {
-        throw tidakValid("Jumlah donasi harus bilangan bulat 1–100.000 Kyrstal.");
+      if (!Number.isInteger(amount) || amount < 1) {
+        throw tidakValid("Jumlah donasi minimal 1 Kyrstal.");
       }
       const idempotencyKey = body.idempotency_key ? String(body.idempotency_key).trim().slice(0, 120) : null;
       const note = String(body.note ?? "").trim().slice(0, 200);

@@ -78,8 +78,6 @@ internal fun ClanSayaBeranda(
     onOpenProfile: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenKelola: () -> Unit,
-    onOpenChat: () -> Unit,
-    onOpenPeringkat: () -> Unit,
     onChanged: () -> Unit,
 ) {
     val clan = myData.clan ?: return
@@ -176,9 +174,9 @@ internal fun ClanSayaBeranda(
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Hadiah Harian Clan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Hadiah Harian Clan (Lv.$level)", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (st.claimed) "Sudah diklaim hari ini · Grade ${angkaRomawi(st.grade)}"
+                                if (st.claimed) "Sudah diklaim hari ini · kembali besok"
                                 else "+${formatRupiah(st.rewardKyrstal)} Kyrstal · +${formatRupiah(st.rewardXp)} XP",
                                 color = KyoraMutedForeground,
                                 fontSize = 11.sp,
@@ -285,7 +283,6 @@ internal fun ClanSayaBeranda(
         )
     }
     @Suppress("UNUSED_EXPRESSION")
-    run { onOpenChat; onOpenPeringkat }
 }
 
 @Composable

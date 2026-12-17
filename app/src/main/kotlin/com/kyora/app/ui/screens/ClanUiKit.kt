@@ -398,47 +398,104 @@ internal fun BarisClanPeringkat(
     sub: String,
     teksAksen: String,
     level: Int = 1,
+    bannerUrl: String = "",
+    equippedColorHex: String = "",
+    equippedEmblemIcon: String = "",
     modifier: Modifier = Modifier,
     aksenId: String = nama,
     onClick: () -> Unit,
 ) {
-    val warna = warnaClan(aksenId)
-    Row(
+    val warna = parseWarnaHex(equippedColorHex, warnaClan(aksenId))
+    val bentuk = equippedEmblemIcon.ifBlank { tierDariLevel(level) }
+    val warnaRank = when (peringkat) {
+        1 -> KyoraGold
+        2 -> Color(0xFFE2E8F0)
+        3 -> Color(0xFFCD7F32)
+        else -> KyoraMutedForeground
+    }
+    Box(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(ClanKaca)
-            .kyoraClickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .kyoraClickable(onClick = onClick),
     ) {
-        Text(
-            peringkat.toString(),
-            color = if (peringkat <= 3) KyoraGold else KyoraMutedForeground,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(24.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        LogoClanBulat(logoUrl, tag, warna, 44.dp, ring = if (peringkat <= 3) KyoraGold else warna.copy(alpha = 0.8f), tier = tierDariLevel(level))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    nama,
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                TagBadgeGlow(tag, warna)
-            }
-            Text(sub, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (teksAksen.isNotBlank()) {
-                Text(teksAksen, color = ClanUngu, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (bannerUrl.isNotBlank()) {
+            AsyncImage(
+                model = bannerUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(0xCC0D0B14),
+                                Color(0x990D0B14),
+                                warna.copy(alpha = 0.24f),
+                            ),
+                        ),
+                    ),
+            )
+        } else {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                warna.copy(alpha = 0.22f),
+                                warna.copy(alpha = 0.06f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                peringkat.toString(),
+                color = warnaRank,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(26.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            LogoClanBulat(
+                logoUrl = logoUrl,
+                tag = tag,
+                warna = warna,
+                ukuran = 46.dp,
+                ring = if (peringkat <= 3) warnaRank else warna.copy(alpha = 0.8f),
+                tier = bentuk,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        nama,
+                        color = KyoraForeground,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    TagBadgeGlow(tag, warna)
+                }
+                Text(sub, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (teksAksen.isNotBlank()) {
+                    Text(teksAksen, color = warna, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

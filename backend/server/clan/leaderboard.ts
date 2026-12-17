@@ -1,6 +1,7 @@
 /**
  *  Kyora · Clan · modul leaderboard dan season
  */
+import { petaEquippedGacha } from "./clan.ts";
 import { dilarang, keBalasan, tidakDitemukan, tidakValid } from "./errors.ts";
 import { roleSah, punyaIzin } from "./permission.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
@@ -33,6 +34,28 @@ export const penanganLeaderboard: PenanganRute = async (k: KonteksClan) => {
         }),
         "Gagal memuat leaderboard clan.",
       );
+      // Lengkapi banner_url serta warna & emblem gacha terpasang agar Leaderboard menampilkan banner clan.
+      // deno-lint-ignore no-explicit-any
+      const rawItems = Array.isArray(res.items) ? (res.items as any[]) : [];
+      const clanIds = [...new Set(rawItems.map((it) => String(it.clan_id ?? "")).filter(Boolean))];
+      if (clanIds.length) {
+        const [clansRows, equippedMap] = await Promise.all([
+          deps.rows(`clans?select=id,banner_url&id=in.(${clanIds.map(enc).join(",")})&limit=${clanIds.length}`).catch(() => []),
+          petaEquippedGacha(deps, clanIds),
+        ]);
+        // deno-lint-ignore no-explicit-any
+        const bannerMap = new Map((clansRows as any[]).map((c) => [String(c.id), String(c.banner_url ?? "")]));
+        res.items = rawItems.map((it) => {
+          const cid = String(it.clan_id ?? "");
+          const eq = equippedMap.get(cid);
+          return {
+            ...it,
+            banner_url: bannerMap.get(cid) ?? "",
+            equipped_color_hex: String(eq?.color_hex ?? ""),
+            equipped_emblem_icon: String(eq?.emblem_icon ?? ""),
+          };
+        });
+      }
       return deps.ok(res);
     }
 
