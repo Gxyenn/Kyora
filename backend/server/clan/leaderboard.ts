@@ -22,8 +22,26 @@ async function peringkatCadangan(
   const clans = (await deps.rows(
     `clans?select=id,name,tag,logo_url,membership_type,created_by&status=eq.active&limit=500`,
   )) as any[];
-  // Semua clan aktif ikut peringkat — termasuk clan buatan/pimpinan akun staf.
-  const ids = clans.map((c) => String(c.id));
+  // Clan buatan/pimpinan akun staf (developer/admin/moderator/owner) tidak ikut peringkat.
+  // deno-lint-ignore no-explicit-any
+  const lead = (await deps.rows(`clan_members?select=clan_id,user_id&role=eq.leader&limit=10000`).catch(() => [])) as any[];
+  const userIds = [...new Set([...clans.map((c) => String(c.created_by ?? "")), ...lead.map((m) => String(m.user_id))].filter(Boolean))];
+  const staf = new Set<string>();
+  if (userIds.length) {
+    // deno-lint-ignore no-explicit-any
+    const us = (await deps.rows(`users?select=id,role,is_developer,tag&id=in.(${userIds.map(enc).join(",")})&limit=${userIds.length}`).catch(() => [])) as any[];
+    const tagStaf = ["developer", "moderator", "admin", "owner", "staff", "staf"];
+    for (const u of us) {
+      const role = String(u.role ?? "").toLowerCase();
+      const tag = String(u.tag ?? "").trim().toLowerCase();
+      if (u.is_developer === true || ["admin", "moderator", "developer", "owner"].includes(role) || tagStaf.includes(tag)) staf.add(String(u.id));
+    }
+  }
+  const stafClan = new Set<string>([
+    ...clans.filter((c) => staf.has(String(c.created_by ?? ""))).map((c) => String(c.id)),
+    ...lead.filter((m) => staf.has(String(m.user_id))).map((m) => String(m.clan_id)),
+  ]);
+  const ids = clans.map((c) => String(c.id)).filter((id) => !stafClan.has(id));
   if (!ids.length) {
     return { ok: true, metric, period: "all", total: 0, limit, offset, items: [] };
   }
@@ -37,7 +55,7 @@ async function peringkatCadangan(
   const progMap = new Map(prog.map((p) => [String(p.clan_id), p]));
   const jumlah = new Map<string, number>();
   for (const m of anggota) jumlah.set(String(m.clan_id), (jumlah.get(String(m.clan_id)) ?? 0) + 1);
-  const baris = clans.map((c) => {
+  const baris = clans.filter((c) => !stafClan.has(String(c.id))).map((c) => {
     const p = progMap.get(String(c.id));
     const xp = Number(p?.xp ?? 0);
     const level = Number(p?.level ?? 1);

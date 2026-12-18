@@ -1660,9 +1660,9 @@ cari_clan_panel() { # pilih clan dari daftar (opsional cari) → CLAN_ID CLAN_NA
   local q="" st="" r hasil
   CLAN_ID=""; CLAN_NAMA=""
   read -r -p "  Cari nama/tag clan (kosong = semua): " q || true
-  read -r -p "  Status (active/suspended/deleted/all) [all]: " st || true
-  [ -n "$st" ] || st="all"
-  local qs="?limit=50&status=$(uri "$st")"
+  read -r -p "  Status (kosong = aktif+suspend | dead = terhapus | all = semua): " st || true
+  local qs="?limit=50"
+  [ -n "$st" ] && qs="${qs}&status=$(uri "$st")"
   [ -n "$q" ] && qs="${qs}&q=$(uri "$q")"
   r="$(api GET "/panel/clan/list$qs")" || return 1
   hasil="$(clan_items "$r")"
@@ -1718,8 +1718,9 @@ menu_clan() {
   local r hasil pilih=""
   while pilih "Clan" "Statistik keseluruhan clan" "Daftar & pencarian clan" \
       "Detail clan & anggota" "Riwayat transaksi kas" "Riwayat aktivitas clan" \
-      "Moderasi clan (suspend / aktifkan)" "Suspend & hapus clan dengan alasan" \
-      "Pengaturan ekonomi & gacha" "Katalog item & statistik gacha" "Audit log tindakan administrator"; do
+      "Moderasi clan (suspend / aktifkan)" "Hapus / suspend clan (cepat)" \
+      "Pengaturan ekonomi & gacha" "Katalog item & statistik gacha" "Audit log tindakan administrator" \
+      "Bersihkan semua clan terhapus (permanen)"; do
     case "$PILIH" in
       0)
         r="$(api GET /panel/clan/stats)" || { jeda; continue; }
@@ -1736,9 +1737,9 @@ print("  Total gacha pull  : %s" % d.get("total_gacha_pulls",0))' ;;
       1)
         local q="" st=""
         read -r -p "  Cari nama/tag (kosong = semua): " q || true
-        read -r -p "  Status (active/suspended/deleted/all) [all]: " st || true
-        [ -n "$st" ] || st="all"
-        local qs="?limit=50&status=$(uri "$st")"
+        read -r -p "  Status (kosong = aktif+suspend | dead = terhapus | all = semua): " st || true
+        local qs="?limit=50"
+        [ -n "$st" ] && qs="${qs}&status=$(uri "$st")"
         [ -n "$q" ] && qs="${qs}&q=$(uri "$q")"
         r="$(api GET "/panel/clan/list$qs")" || { jeda; continue; }
         hasil="$(clan_items "$r")"
@@ -1771,16 +1772,12 @@ print("  Total gacha pull  : %s" % d.get("total_gacha_pulls",0))' ;;
         fi ;;
       6)
         cari_clan_panel || { jeda; continue; }
-        pilih "Aksi dengan alasan" "Suspend clan" "Hapus clan" || { jeda; continue; }
-        local alasan="" aksi="suspend"
-        [ "$PILIH" = 1 ] && aksi="delete"
-        read -r -p "  Alasan (wajib): " alasan || true
-        [ -n "$alasan" ] || { echo "  Alasan wajib."; jeda; continue; }
-        if [ "$aksi" = "delete" ]; then
-          yakin "HAPUS $CLAN_NAMA? Clan tidak akan tampil lagi dan anggota dikeluarkan." || { jeda; continue; }
-        else
-          yakin "Suspend $CLAN_NAMA? Anggota akan dikeluarkan." || { jeda; continue; }
-        fi
+        pilih "Mau diapakan?" "Hapus PERMANEN (hilang dari app & panel)" "Suspend clan" "Hapus biasa (arsip, disembunyikan)" || { jeda; continue; }
+        local alasan="" aksi="purge"
+        [ "$PILIH" = 1 ] && aksi="suspend"
+        [ "$PILIH" = 2 ] && aksi="delete"
+        read -r -p "  Alasan (boleh kosong): " alasan || true
+        yakin "$aksi → $CLAN_NAMA ? Anggota akan dikeluarkan." || { jeda; continue; }
         kirim "Aksi clan dijalankan." POST /panel/clan/action "$(js "actor=$(clan_actor)" "action=$aksi" "clan_id=$CLAN_ID" "reason=$alasan")" ;;
       7)
         r="$(api GET /panel/clan/settings)" || { jeda; continue; }
@@ -1826,6 +1823,9 @@ for x in d.get("recent") or []:
       9)
         r="$(api GET '/panel/clan/audit?limit=100')" || { jeda; continue; }
         clan_audit_tampil "$r" ;;
+      10)
+        yakin "Hapus PERMANEN semua clan berstatus terhapus/dibubarkan dari database?" || { jeda; continue; }
+        kirim "Clan terhapus dibersihkan." POST /panel/clan/action "$(js "actor=$(clan_actor)" "action=purge_dead")" ;;
     esac
     jeda
   done

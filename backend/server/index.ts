@@ -5411,9 +5411,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const limitRaw = Number(q.get("limit") ?? 50);
       const limit = Number.isInteger(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 50;
       let filter = "";
-      if (status && status !== "all") {
+      if (status === "all") {
+        // semua status, termasuk yang sudah dihapus
+      } else if (status === "dead") {
+        filter += `&status=in.(deleted,disbanded)`;
+      } else if (status) {
         if (!["active", "suspended", "deleted", "disbanded"].includes(status)) return fail(400, "Status clan tidak valid.");
         filter += `&status=eq.${enc(status)}`;
+      } else {
+        // Bawaan: clan yang sudah dihapus/dibubarkan tidak ikut tampil di panel.
+        filter += `&status=in.(active,suspended)`;
       }
       if (qc) {
         const aman = qc.replace(/[(),*]/g, "").slice(0, 60);
@@ -5612,7 +5619,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (!res || res.ok !== true) return fail(Number(res?.status) || 400, String(res?.error ?? "Gagal menyimpan pengaturan clan."));
         return ok(res);
       }
-      if (!["suspend", "activate", "delete"].includes(action)) return fail(400, "Aksi admin clan tidak dikenal.");
+      if (action === "purge_dead") {
+        const res = await rpcJson("kyora_clan_purge_dead", { p_actor: actor });
+        if (!res || res.ok !== true) return fail(Number(res?.status) || 400, String(res?.error ?? "Gagal membersihkan clan terhapus."));
+        return ok(res);
+      }
+      if (!["suspend", "activate", "delete", "purge"].includes(action)) return fail(400, "Aksi admin clan tidak dikenal.");
       const id = String(payload.clan_id ?? "").trim();
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return fail(400, "ID clan tidak valid.");
       const res = await rpcJson("kyora_clan_admin_action", {
