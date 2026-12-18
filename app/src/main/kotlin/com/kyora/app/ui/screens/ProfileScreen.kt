@@ -551,6 +551,7 @@ private fun IdentityCard(
             val punyaLencanaClan = com.kyora.app.data.LencanaClanStore[userId] != null
             val punyaAdmin = role == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank())
             val punyaPeringkat = com.kyora.app.ui.components.daftarTagPeringkat(levelRank, giveawayRank).isNotEmpty()
+            // Badge level ikut masuk daftar badge (satu FlowRow bersama clan/peran), ukurannya besar.
             if (sebagaiDeveloper || punyaAdmin || punyaLencanaClan || punyaPeringkat) {
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = sebagaiDeveloper,
@@ -567,14 +568,31 @@ private fun IdentityCard(
                     giveawayRank = giveawayRank,
                     rataTengah = true,
                     tampilkanSemuaLencana = true,
+                    lencanaTambahan = {
+                        com.kyora.app.ui.components.LevelChip(
+                            userId = com.kyora.app.KyoraApplication.repo.myId,
+                            fontSize = 15f,
+                            ikonExtra = 12f,
+                        )
+                    },
                 )
             } else {
-                Text(
-                    pangkat,
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        pangkat,
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    com.kyora.app.ui.components.LevelChip(
+                        userId = com.kyora.app.KyoraApplication.repo.myId,
+                        fontSize = 15f,
+                        ikonExtra = 12f,
+                    )
+                }
             }
         }
 
@@ -597,7 +615,6 @@ private fun IdentityCard(
                     KyoraIdChip(publicId, fontSize = 10.5f)
                 }
             }
-            com.kyora.app.ui.components.LevelChip(com.kyora.app.KyoraApplication.repo.myId, fontSize = 11.5f)
         }
 
         // ── Statistik: komponen [AngkaRingkas] yang sama dengan halaman profil orang lain,

@@ -914,7 +914,7 @@ private fun RoleChips(
             rataTengah = true,
             tampilkanSemuaLencana = true,
             lencanaTambahan = {
-                LevelChip(userId = userId, fontSize = 11.5f, xpOverride = xp)
+                LevelChip(userId = userId, fontSize = 15f, xpOverride = xp, ikonExtra = 12f)
             },
         )
         return
@@ -924,7 +924,7 @@ private fun RoleChips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Chip("MEMBER", KyoraMutedForeground)
-        LevelChip(userId = userId, fontSize = 11.5f, xpOverride = xp)
+        LevelChip(userId = userId, fontSize = 15f, xpOverride = xp, ikonExtra = 12f)
     }
 }
 

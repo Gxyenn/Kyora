@@ -529,6 +529,8 @@ fun LevelChip(
     modifier: Modifier = Modifier,
     fontSize: Float = 10f,
     xpOverride: Long? = null,
+    /** Tambahan ukuran ikon di atas ukuran huruf; dinaikkan di halaman profil agar badge besar. */
+    ikonExtra: Float = 5.5f,
 ) {
     LaunchedEffect(userId) { if (userId.isNotBlank()) XpStore.minta(userId) }
     val xp = xpOverride ?: XpStore[userId] ?: return
@@ -559,11 +561,16 @@ fun LevelChip(
                 ),
                 bentuk,
             )
-            .padding(start = 3.dp, end = 7.dp, top = 1.5.dp, bottom = 1.5.dp),
+            .padding(
+                start = if (ikonExtra > 5.5f) 4.dp else 3.dp,
+                end = if (ikonExtra > 5.5f) 10.dp else 7.dp,
+                top = if (ikonExtra > 5.5f) 2.5.dp else 1.5.dp,
+                bottom = if (ikonExtra > 5.5f) 2.5.dp else 1.5.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IkonLevel(level, (fs + 5.5f).dp)
-        Spacer(Modifier.width(2.5.dp))
+        IkonLevel(level, (fs + ikonExtra).dp)
+        Spacer(Modifier.width(if (ikonExtra > 5.5f) 4.dp else 2.5.dp))
         Text(
             "Lv.$level",
             color = lerp(t.warna, Color.White, 0.65f),
