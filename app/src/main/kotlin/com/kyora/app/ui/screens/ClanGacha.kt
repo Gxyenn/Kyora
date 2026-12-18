@@ -451,7 +451,7 @@ internal fun ClanGachaTab(
                 ) {
                     KartuAksiGacha(
                         judul = "Info Peluang",
-                        sub = "Basic 75% · Epik 25%",
+                        sub = g.items.map { it.rarity }.distinct().sortedByDescending { urutanRarity(it) }.joinToString(" · ") { "${labelRarity(it)} ${g.rates[it] ?: 0}%" },
                         aksen = KyoraPrimary,
                         modifier = Modifier.weight(1f),
                         onClick = { bukaPeluang = true },
@@ -632,9 +632,11 @@ internal fun ClanGachaTab(
     // ── Popup Info Peluang & Pity ───────────────────────────────────────────────────────────
     if (bukaPeluang) {
         PopupAltarClan(judul = "Info Peluang", warnaAksen = warnaAktif, onTutup = { bukaPeluang = false }) {
-            listOf("E", "C").forEach { kode ->
+            // Tingkat diambil dari katalog server (tertinggi dulu); tingkat tanpa item tidak ditampilkan.
+            val tingkatAda = g.items.map { it.rarity }.distinct().sortedByDescending { urutanRarity(it) }
+            tingkatAda.forEach { kode ->
                 val warna = warnaRarity(kode)
-                val persen = g.rates[kode] ?: if (kode == "E") 25 else 75
+                val persen = g.rates[kode] ?: 0
                 val refund = g.refunds[kode] ?: 20L
                 Row(
                     Modifier
@@ -655,10 +657,16 @@ internal fun ClanGachaTab(
                 }
             }
             Text(
-                "• Hanya ada 2 tingkat: Basic (75%) & Epik Beranimasi (25%).\n" +
-                    "• Tempa 10x dijamin minimal 1 item Epik Beranimasi.\n" +
-                    "• Setiap item duplikat otomatis diganti +20 Kyrstal kembali ke Kas Clan.\n" +
-                    "• Logo & Warna yang dipasang Leader/Vice otomatis berlaku seragam pada badge seluruh anggota clan.",
+                buildString {
+                    append("• Tingkat hadiah: ")
+                    append(tingkatAda.joinToString(" · ") { labelRarity(it) })
+                    append(".\n")
+                    append("• Tempa 10x dijamin minimal 1 item Epik atau lebih tinggi.\n")
+                    if ("L" in tingkatAda) append("• Legendaris dijamin paling lambat pada tarikan ke-${config.pityLegendary}.\n")
+                    if ("M" in tingkatAda) append("• Mythic dijamin paling lambat pada tarikan ke-${config.pityMythic}.\n")
+                    append("• Item duplikat otomatis diganti Kyrstal ke Kas Clan sesuai tingkatnya.\n")
+                    append("• Logo & Warna yang dipasang Leader/Vice otomatis berlaku seragam pada badge seluruh anggota clan.")
+                },
                 color = Color(0xFFD6D2F2),
                 fontSize = 11.5.sp,
                 lineHeight = 17.sp,
@@ -693,6 +701,7 @@ internal fun ClanGachaTab(
                     ) {
                         VisualItemGachaClan(
                             kind = h.kind,
+                            hex = h.colorHex,
                             icon = h.icon,
                             warnaItem = warnaVisual,
                             ukuran = 34.dp,
@@ -1172,33 +1181,20 @@ private fun TautanGachaClan(label: String, onClick: () -> Unit) {
     )
 }
 
-/** Visual satu item gacha clan (emblem berbentuk perisai/bintang/kristal/mahkota, atau orb warna asli). */
+/**
+ * Visual satu item gacha clan: emblem berbentuk (animasi sesuai tingkat), atau bola warna.
+ * Warna Epik/Legendaris/Mythic tampil beranimasi (gradasi mengalir, kilau, denyut) agar terlihat.
+ */
 @Composable
 private fun VisualItemGachaClan(
     kind: String,
+    hex: String = "",
     icon: String,
     warnaItem: Color,
     ukuran: Dp,
 ) {
     if (kind == "warna") {
-        Box(
-            Modifier
-                .size(ukuran)
-                .clip(CircleShape)
-                .background(warnaItem.copy(alpha = 0.24f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(ukuran * 0.64f)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Color.White.copy(alpha = 0.65f), warnaItem),
-                        ),
-                    ),
-            )
-        }
+        OrbWarnaClan(warna = warnaItem, hex = hex, ukuran = ukuran)
     } else {
         BentukBadgeClan(icon.ifBlank { "perisai" }, warnaItem, ukuran)
     }
@@ -1238,6 +1234,7 @@ private fun KartuKoleksiClan(
     ) {
         VisualItemGachaClan(
             kind = item.kind,
+            hex = item.colorHex,
             icon = item.icon.ifBlank { item.symbol },
             warnaItem = warnaItem,
             ukuran = 44.dp,
@@ -1330,6 +1327,7 @@ private fun KartuHasilTempaClan(
         Box(Modifier.height(if (besar) 120.dp else 58.dp), contentAlignment = Alignment.Center) {
             VisualItemGachaClan(
                 kind = h.kind,
+                hex = h.colorHex,
                 icon = h.icon,
                 warnaItem = warnaItem,
                 ukuran = if (besar) 78.dp else 40.dp,
@@ -1434,8 +1432,12 @@ private fun DaftarHadiahClanDialog(
     bentukAktif: String,
     onTutup: () -> Unit,
 ) {
-    val tingkatUrut = listOf("E", "C")
-    var tingkat by remember { mutableStateOf("E") }
+    // Hanya tingkat yang benar-benar punya item di katalog server yang ditampilkan (tertinggi dulu).
+    // Tingkat tanpa item (mis. Imortal) tidak diadakan, jadi tidak ada tab kosong "0 item".
+    val tingkatUrut = remember(info.items) {
+        info.items.map { it.rarity }.distinct().sortedByDescending { urutanRarity(it) }
+    }
+    var tingkat by remember(tingkatUrut) { mutableStateOf(tingkatUrut.firstOrNull() ?: "C") }
     var lihat by remember { mutableStateOf<ClanGachaItem?>(null) }
     val daftar = remember(info.items, tingkat) { info.items.filter { it.rarity == tingkat } }
     val peluangTingkat = info.rates[tingkat] ?: 0
@@ -1507,12 +1509,20 @@ private fun DaftarHadiahClanDialog(
                             Modifier
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(w.copy(alpha = 0.12f))
+                                .then(
+                                    if (item.rarity == "E" || item.rarity == "L" || item.rarity == "M") {
+                                        Modifier.kilapAnime(16.dp, w)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .clickable { lihat = item }
                                 .padding(vertical = 12.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             VisualItemGachaClan(
                                 kind = item.kind,
+                                hex = item.colorHex,
                                 icon = item.icon.ifBlank { item.symbol },
                                 warnaItem = warnaVisual,
                                 ukuran = 48.dp,
@@ -1566,6 +1576,7 @@ private fun DaftarHadiahClanDialog(
             ) {
                 VisualItemGachaClan(
                     kind = item.kind,
+                    hex = item.colorHex,
                     icon = item.icon.ifBlank { item.symbol },
                     warnaItem = warnaVisual,
                     ukuran = 92.dp,

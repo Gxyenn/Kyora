@@ -47,7 +47,9 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 /** Daftar semua Border yang bisa didapat dari gacha, per tingkat, lengkap dengan pratinjau. */
 @Composable
 internal fun DaftarHadiahBorder(info: KyrstalInfo, suara: SuaraGacha, onTutup: () -> Unit) {
-    var tingkat by remember { mutableStateOf(RaritasBorder.IMORTAL) }
+    // Hanya tingkat yang benar-benar punya Border yang ditampilkan; tingkat kosong tidak diadakan.
+    val tingkatAda = remember { RaritasBorder.entries.reversed().filter { KatalogBorderGacha.tingkat(it).isNotEmpty() } }
+    var tingkat by remember { mutableStateOf(tingkatAda.firstOrNull() ?: RaritasBorder.IMORTAL) }
     var lihat by remember { mutableStateOf<BorderGacha?>(null) }
     val daftar = remember(tingkat) { KatalogBorderGacha.tingkat(tingkat) }
     val peluang = info.peluang.firstOrNull { it.raritas == tingkat }?.persen ?: 0.0
@@ -69,7 +71,7 @@ internal fun DaftarHadiahBorder(info: KyrstalInfo, suara: SuaraGacha, onTutup: (
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RaritasBorder.entries.reversed().forEach { r ->
+                tingkatAda.forEach { r ->
                     val pilih = r == tingkat
                     Text(
                         r.label,

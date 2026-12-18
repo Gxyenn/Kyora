@@ -79,7 +79,7 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       // deno-lint-ignore no-explicit-any
       const itemMap = new Map(catalog.map((c: any) => [String(c.id), c]));
       // Hitung peluang per item dari rate rarity dibagi jumlah item aktif pada rarity itu.
-      const rates = { C: 75, E: 25 } as Record<string, number>;
+      const rates = { C: 60, E: 28, L: 9, M: 3 } as Record<string, number>;
       const jumlahRarity: Record<string, number> = {};
       // deno-lint-ignore no-explicit-any
       for (const c of catalog as any[]) {
@@ -108,7 +108,7 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
         history: historyLengkap,
         rates,
         costs: { single: 100, ten: 900 },
-        refunds: { C: 10, R: 25, E: 60, L: 150, M: 400 },
+        refunds: { C: 20, E: 20, L: 60, M: 150 },
       });
     }
 

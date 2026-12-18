@@ -162,7 +162,8 @@ internal fun GambarEmblemMedali(
     animasi: Boolean = true,
 ) {
     val kode = emblem.lowercase()
-    val adalahEpikKode = kode.startsWith("e_") || kode.startsWith("imortal")
+    val tingkatLM = tingkatDariEmblem(kode)
+    val adalahEpikKode = kode.startsWith("e_") || kode.startsWith("imortal") || tingkatLM != null
     val indeksKode = kode.substringAfter("_", "").toIntOrNull()
     val motifEfektif = when {
         kode.startsWith("b_") && indeksKode != null -> {
@@ -172,6 +173,14 @@ internal fun GambarEmblemMedali(
         kode.startsWith("e_") && indeksKode != null -> {
             val daftarEpik = listOf("imortal_aurora", "imortal_naga", "naga", "phoenix", "katana", "sayap", "mahkota", "kristal", "serigala", "singa")
             daftarEpik[(indeksKode - 1).coerceAtLeast(0) % daftarEpik.size]
+        }
+        kode.startsWith("l_") && indeksKode != null -> {
+            val daftarLegenda = listOf("naga", "phoenix", "mahkota", "sayap", "katana", "singa", "serigala", "kristal", "pedang", "salib")
+            daftarLegenda[(indeksKode - 1).coerceAtLeast(0) % daftarLegenda.size]
+        }
+        kode.startsWith("m_") && indeksKode != null -> {
+            val daftarMythic = listOf("imortal_naga", "phoenix", "mahkota", "imortal_aurora", "katana", "singa")
+            daftarMythic[(indeksKode - 1).coerceAtLeast(0) % daftarMythic.size]
         }
         else -> kode
     }
@@ -196,6 +205,37 @@ internal fun GambarEmblemMedali(
         val cy = h / 2f
         val r = minOf(w, h) * 0.45f
         val denyut = sin(fase * 2f * PI.toFloat()) * 0.5f + 0.5f
+
+        // Lapisan mewah di belakang motif: aura berdenyut + cincin berputar (Legendaris emas; Mythic ganda berlawanan arah).
+        if (tingkatLM == 'L') {
+            drawCircle(emas.copy(alpha = 0.10f + 0.10f * denyut), radius = r * 1.02f, center = Offset(cx, cy))
+            rotate(fase * 360f, pivot = Offset(cx, cy)) {
+                drawCircle(
+                    Brush.sweepGradient(listOf(emas, Color.White, emas, Color(0xFFB4690E), emas), center = Offset(cx, cy)),
+                    radius = r * 0.96f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = r * 0.10f),
+                )
+            }
+        } else if (tingkatLM == 'M') {
+            drawCircle(Color(0xFFFF4D6D).copy(alpha = 0.12f + 0.16f * denyut), radius = r * 1.06f, center = Offset(cx, cy))
+            rotate(fase * 360f, pivot = Offset(cx, cy)) {
+                drawCircle(
+                    Brush.sweepGradient(listOf(Color(0xFFFF4D6D), emas, Color(0xFFB06BFF), Color(0xFF7DF9FF), Color(0xFFFF4D6D)), center = Offset(cx, cy)),
+                    radius = r * 0.98f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = r * 0.10f),
+                )
+            }
+            rotate(-fase * 360f, pivot = Offset(cx, cy)) {
+                drawCircle(
+                    Brush.sweepGradient(listOf(Color.Transparent, Color.White, Color.Transparent, Color(0xFFFFCA45), Color.Transparent), center = Offset(cx, cy)),
+                    radius = r * 0.84f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = r * 0.05f),
+                )
+            }
+        }
 
         when (motifEfektif) {
             "imortal_aurora" -> {
@@ -504,12 +544,17 @@ fun LencanaClanBadge(
     val adalahImortal = emblemAktif.lowercase().startsWith("imortal") ||
         emblemAktif.lowercase().startsWith("e_") ||
         hexUpper == "#00E5FF" || hexUpper == "#7DF9FF"
+    // Gaya mewah Legendaris/Mythic: warna gacha tingkat L/M (gradasi mengalir) dan logo `l_…`/`m_…`.
+    val gayaMewah = gayaWarnaClan(warnaHex)
+    val tingkatEmblem = tingkatDariEmblem(emblemAktif)
     val adalahMythic = !adalahImortal && (
         emblemAktif.lowercase() in setOf("phoenix", "naga") ||
-            hexUpper == "#BE123C" || hexUpper == "#581C87" || hexUpper == "#FF4D6D"
+            hexUpper == "#BE123C" || hexUpper == "#581C87" || hexUpper == "#FF4D6D" ||
+            gayaMewah?.tingkat == 'M' || tingkatEmblem == 'M'
         )
     val adalahLegendaris = !adalahImortal && !adalahMythic && (
-        hexUpper == "#D97706" || hexUpper == "#92400E" || hexUpper == "#1E40AF" || hexUpper == "#F59E0B"
+        hexUpper == "#D97706" || hexUpper == "#92400E" || hexUpper == "#1E40AF" || hexUpper == "#F59E0B" ||
+            gayaMewah?.tingkat == 'L' || tingkatEmblem == 'L'
         )
     val adaSayapKiri = tingkat >= 4 || adalahImortal || adalahMythic
     val adaMahkota = tingkat >= 2 || adalahImortal || adalahMythic || adalahLegendaris
@@ -526,6 +571,9 @@ fun LencanaClanBadge(
             label = "faseBadge",
         ).value
     } else 0f
+
+    val faseGaya = faseGayaWarna(gayaMewah)
+    val denyutGaya = if (gayaMewah?.denyut == true) (sin(faseGaya * 2f * PI.toFloat()) * 0.5f + 0.5f) else 0f
 
     val ekstraKiri = if (adaSayapKiri) tinggi * 0.22f else 0.dp
     val diameterMedali = tinggi * 0.80f
@@ -599,6 +647,7 @@ fun LencanaClanBadge(
             }
 
             val pitaBrush = when {
+                gayaMewah != null -> brushAlirGaya(gayaMewah, faseGaya, cx, kananUjung)
                 adalahImortal -> Brush.horizontalGradient(
                     listOf(Color(0xFF4F46E5), Color(0xFF00E5FF), Color(0xFFB06BFF), Color(0xFF7DF9FF)),
                     startX = cx,
@@ -622,7 +671,7 @@ fun LencanaClanBadge(
             }
             drawPath(pitaPath, pitaBrush)
             // Sapuan kilau diagonal berjalan di atas pita untuk tier menengah ke atas / Imortal.
-            if (tingkat >= 2 || adalahImortal) {
+            if (tingkat >= 2 || adalahImortal || adalahMythic || adalahLegendaris) {
                 val sapuX = cx + (kananUjung - cx) * (faseAnim * 1.4f - 0.2f)
                 val lebarSapu = (kananUjung - cx) * 0.28f
                 drawPath(
@@ -630,12 +679,29 @@ fun LencanaClanBadge(
                     Brush.linearGradient(
                         listOf(
                             Color.Transparent,
-                            Color.White.copy(alpha = if (adalahImortal) 0.42f else 0.24f),
+                            Color.White.copy(alpha = if (adalahImortal || adalahMythic) 0.46f else 0.30f),
                             Color.Transparent,
                         ),
                         start = Offset(sapuX - lebarSapu, atasY),
                         end = Offset(sapuX + lebarSapu, bawahY),
                     ),
+                )
+            }
+            // Denyut cahaya seluruh pita + dua kilau bintang berkedip (Mythic & warna beranimasi mewah).
+            if (gayaMewah != null) {
+                if (gayaMewah.denyut) {
+                    drawPath(pitaPath, Color.White.copy(alpha = 0.04f + 0.16f * denyutGaya))
+                }
+                val kedip = sin((faseGaya * 2f + 0.15f) * PI.toFloat() * 2f) * 0.5f + 0.5f
+                gambarKilauEmpat(
+                    Offset(cx + (kananUjung - cx) * 0.55f, atasY + pitaTinggi * 0.2f),
+                    pitaTinggi * (0.10f + 0.10f * kedip),
+                    gayaMewah.kilau.copy(alpha = 0.35f + 0.65f * kedip),
+                )
+                gambarKilauEmpat(
+                    Offset(cx + (kananUjung - cx) * 0.86f, bawahY - pitaTinggi * 0.2f),
+                    pitaTinggi * (0.18f - 0.08f * kedip),
+                    gayaMewah.kilau.copy(alpha = 0.95f - 0.6f * kedip),
                 )
             }
             // Kilau kaca halus di paruh atas pita.
@@ -717,6 +783,14 @@ fun LencanaClanBadge(
                     listOf(Color(0xFF7DF9FF), Color(0xFFB06BFF), emasTerang, Color(0xFFFF4D6D), Color(0xFF7DF9FF)),
                     center = Offset(cx, cy),
                 )
+                adalahMythic -> Brush.sweepGradient(
+                    listOf(Color(0xFFFF4D6D), emasTerang, Color(0xFFB06BFF), Color(0xFF7DF9FF), Color(0xFFFF4D6D)),
+                    center = Offset(cx, cy),
+                )
+                adalahLegendaris -> Brush.sweepGradient(
+                    listOf(emasTerang, emasUtama, Color.White, emasUtama, emasTua, emasTerang),
+                    center = Offset(cx, cy),
+                )
                 tingkat >= 3 -> Brush.linearGradient(
                     listOf(emasTerang, emasUtama, emasTua, emasTerang),
                     start = Offset(cx - medaliR, cy - medaliR),
@@ -733,7 +807,7 @@ fun LencanaClanBadge(
                     end = Offset(cx + medaliR, cy + medaliR),
                 )
             }
-            if (adalahImortal || tingkat >= 3) {
+            if (adalahImortal || adalahMythic || adalahLegendaris || tingkat >= 3) {
                 rotate(faseAnim * 360f, pivot = Offset(cx, cy)) {
                     drawCircle(cincinBrush, radius = medaliR, center = Offset(cx, cy))
                 }

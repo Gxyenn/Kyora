@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.data.ClanApi
 import com.kyora.app.data.ClanLeaderboardItem
 import com.kyora.app.data.ClanSummary
+import com.kyora.app.data.LencanaClan
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
@@ -45,6 +46,8 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+
+private val WARNA_BANNER_CLAN = Color(0xFF38BDF8)
 
 /** Papan peringkat clan di Leaderboard — satu daftar gabungan tanpa Season, lengkap dengan bar Clan Kamu. */
 @Composable
@@ -69,7 +72,8 @@ internal fun PapanClan(
                 items = it
                 loading = false
             }.onFailure {
-                error = it.message ?: "Gagal memuat leaderboard."
+                error = it.message?.takeIf { m -> m.isNotBlank() && !m.contains("belum siap", ignoreCase = true) }
+                    ?: "Peringkat clan belum bisa dimuat. Coba lagi sebentar lagi."
                 loading = false
             }
         }
@@ -109,21 +113,46 @@ internal fun PapanClan(
                         subtitle = "Belum ada clan yang masuk papan peringkat saat ini.",
                     )
                 }
-                else -> items(items, key = { it.clanId }) { row ->
-                    BarisClanPeringkat(
-                        peringkat = row.rank,
-                        logoUrl = row.logoUrl,
-                        bannerUrl = row.bannerUrl,
-                        equippedColorHex = row.equippedColorHex,
-                        equippedEmblemIcon = row.equippedEmblemIcon,
-                        tag = row.tag,
-                        nama = row.name,
-                        sub = "${row.memberCount} anggota · ${formatRupiah(row.totalXp)} EXP",
-                        teksAksen = "",
-                        level = row.level,
-                        aksenId = row.clanId,
-                        onClick = { onSelectClan(row.clanId) },
-                    )
+                else -> {
+                    // Banner TOP 3 clan (podium + badge clan beranimasi) — sama gayanya dengan banner Level & Giveaway.
+                    item(key = "banner-clan") {
+                        BannerTiga(
+                            label = "CLAN",
+                            aksen = WARNA_BANNER_CLAN,
+                            baris = items.map {
+                                BarisPapan(
+                                    rank = it.rank,
+                                    nama = it.name,
+                                    avatar = it.logoUrl,
+                                    nilai = "Lv.${it.level}",
+                                    keterangan = "${it.memberCount} anggota",
+                                    aksen = warnaPeringkat(it.rank),
+                                    lencanaClan = LencanaClan(
+                                        tag = it.tag,
+                                        tier = tierDariLevel(it.level),
+                                        warnaHex = it.equippedColorHex,
+                                        emblem = it.equippedEmblemIcon,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                    items(items.filter { it.rank > 3 }, key = { it.clanId }) { row ->
+                        BarisClanPeringkat(
+                            peringkat = row.rank,
+                            logoUrl = row.logoUrl,
+                            bannerUrl = row.bannerUrl,
+                            equippedColorHex = row.equippedColorHex,
+                            equippedEmblemIcon = row.equippedEmblemIcon,
+                            tag = row.tag,
+                            nama = row.name,
+                            sub = "${row.memberCount} anggota · ${formatRupiah(row.totalXp)} EXP",
+                            teksAksen = "",
+                            level = row.level,
+                            aksenId = row.clanId,
+                            onClick = { onSelectClan(row.clanId) },
+                        )
+                    }
                 }
             }
         }

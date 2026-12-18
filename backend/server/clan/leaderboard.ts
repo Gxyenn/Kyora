@@ -7,6 +7,56 @@ import { roleSah, punyaIzin } from "./permission.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
 import { cekRpcOk, enc, parseLimit, wajibLogin, wajibUuid } from "./validation.ts";
 
+/**
+ * Peringkat cadangan tanpa RPC: skor = XP total (atau level). Periode mingguan/bulanan memakai
+ * XP total karena riwayat periode hanya dihitung oleh RPC.
+ */
+async function peringkatCadangan(
+  deps: KonteksClan["deps"],
+  metric: string,
+  limit: number,
+  offset: number,
+  // deno-lint-ignore no-explicit-any
+): Promise<any> {
+  // deno-lint-ignore no-explicit-any
+  const clans = (await deps.rows(
+    `clans?select=id,name,tag,logo_url,membership_type&status=eq.active&limit=500`,
+  )) as any[];
+  const ids = clans.map((c) => String(c.id));
+  if (!ids.length) {
+    return { ok: true, metric, period: "all", total: 0, limit, offset, items: [] };
+  }
+  const daftarId = ids.map(enc).join(",");
+  const [prog, anggota] = await Promise.all([
+    // deno-lint-ignore no-explicit-any
+    deps.rows(`clan_progression?select=clan_id,xp,level&clan_id=in.(${daftarId})&limit=${ids.length}`).catch(() => []) as Promise<any[]>,
+    // deno-lint-ignore no-explicit-any
+    deps.rows(`clan_members?select=clan_id&clan_id=in.(${daftarId})&limit=10000`).catch(() => []) as Promise<any[]>,
+  ]);
+  const progMap = new Map(prog.map((p) => [String(p.clan_id), p]));
+  const jumlah = new Map<string, number>();
+  for (const m of anggota) jumlah.set(String(m.clan_id), (jumlah.get(String(m.clan_id)) ?? 0) + 1);
+  const baris = clans.map((c) => {
+    const p = progMap.get(String(c.id));
+    const xp = Number(p?.xp ?? 0);
+    const level = Number(p?.level ?? 1);
+    return {
+      clan_id: String(c.id),
+      name: String(c.name ?? ""),
+      tag: String(c.tag ?? ""),
+      logo_url: String(c.logo_url ?? ""),
+      membership_type: String(c.membership_type ?? ""),
+      level,
+      total_xp: xp,
+      member_count: jumlah.get(String(c.id)) ?? 0,
+      score: metric === "level" ? level : xp,
+    };
+  });
+  baris.sort((a, b) => (b.score - a.score) || (b.level - a.level) || (b.total_xp - a.total_xp) || a.clan_id.localeCompare(b.clan_id));
+  const items = baris.slice(offset, offset + limit).map((b, i) => ({ rank: offset + i + 1, ...b }));
+  return { ok: true, metric, period: "all", total: baris.length, limit, offset, items };
+}
+
 export const penanganLeaderboard: PenanganRute = async (k: KonteksClan) => {
   const { req, path, method, q, deps } = k;
 
@@ -25,15 +75,23 @@ export const penanganLeaderboard: PenanganRute = async (k: KonteksClan) => {
       const offsetRaw = Number(q.get("offset") ?? "0");
       const offset = Number.isInteger(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
 
-      const res = cekRpcOk(
-        await deps.rpcJson("kyora_clan_leaderboard", {
-          p_metric: metric,
-          p_period: period,
-          p_limit: limit,
-          p_offset: offset,
-        }),
-        "Gagal memuat leaderboard clan.",
-      );
+      // Jalur utama: RPC. Bila fungsi/kolom di database belum siap (migrasi tertunda), jangan gagalkan
+      // halaman — hitung peringkat langsung dari tabel supaya Leaderboard Clan tetap tampil.
+      // deno-lint-ignore no-explicit-any
+      let res: any;
+      try {
+        res = cekRpcOk(
+          await deps.rpcJson("kyora_clan_leaderboard", {
+            p_metric: metric,
+            p_period: period,
+            p_limit: limit,
+            p_offset: offset,
+          }),
+          "Gagal memuat leaderboard clan.",
+        );
+      } catch (_err) {
+        res = await peringkatCadangan(deps, metric, limit, offset);
+      }
       // Lengkapi banner_url serta warna & emblem gacha terpasang agar Leaderboard menampilkan banner clan.
       // deno-lint-ignore no-explicit-any
       const rawItems = Array.isArray(res.items) ? (res.items as any[]) : [];
