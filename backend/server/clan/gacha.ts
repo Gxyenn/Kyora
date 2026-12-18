@@ -49,7 +49,7 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
     // GET /clan/gacha/catalog — katalog item gacha aktif
     if (path === "/clan/gacha/catalog" && method === "GET") {
       const items = await deps.rows(
-        `clan_gacha_items?select=*&is_active=eq.true&order=rarity.asc,kind.asc,name.asc&limit=200`,
+        `clan_gacha_items?select=*&is_active=eq.true&order=rarity.asc,kind.asc,name.asc&limit=1000`,
       );
       return deps.ok({ items });
     }
@@ -66,8 +66,8 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       if (!mem.length) throw dilarang("Hanya anggota clan yang bisa membuka gacha clan.");
 
       const [catalog, inventory, equipped, pity, history, hargaRows] = await Promise.all([
-        deps.rows(`clan_gacha_items?select=*&is_active=eq.true&order=rarity.asc,kind.asc,name.asc&limit=200`),
-        deps.rows(`clan_gacha_inventory?select=*&clan_id=eq.${enc(clanId)}&limit=200`),
+        deps.rows(`clan_gacha_items?select=*&is_active=eq.true&order=rarity.asc,kind.asc,name.asc&limit=1000`),
+        deps.rows(`clan_gacha_inventory?select=*&clan_id=eq.${enc(clanId)}&limit=1000`),
         deps.rows(`clan_gacha_equipped?select=*&clan_id=eq.${enc(clanId)}&limit=10`),
         deps.rows(`clan_gacha_pity?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_gacha_history?select=*&clan_id=eq.${enc(clanId)}&order=created_at.desc,id.desc&limit=30`),
@@ -172,7 +172,7 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       const limit = parseLimit(q, 30, 50);
       const [items, catalog] = await Promise.all([
         deps.rows(`clan_gacha_history?select=*&clan_id=eq.${enc(clanId)}&order=created_at.desc,id.desc&limit=${limit}`),
-        deps.rows(`clan_gacha_items?select=id,name,kind,icon,color_hex&limit=200`),
+        deps.rows(`clan_gacha_items?select=id,name,kind,icon,color_hex&limit=1000`),
       ]);
       // deno-lint-ignore no-explicit-any
       const itemMap = new Map((catalog as any[]).map((c) => [String(c.id), c]));

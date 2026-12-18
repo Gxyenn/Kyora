@@ -5424,9 +5424,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         rows(`clan_wallets?select=*&clan_id=eq.${enc(id)}&limit=1`),
         rows(`clan_members?select=user_id,role,joined_at&clan_id=eq.${enc(id)}&order=joined_at.asc&limit=200`),
         rows(`clan_gacha_pity?select=*&clan_id=eq.${enc(id)}&limit=1`),
-        rows(`clan_gacha_inventory?select=item_id,acquired_at&clan_id=eq.${enc(id)}&limit=200`),
+        rows(`clan_gacha_inventory?select=item_id,acquired_at&clan_id=eq.${enc(id)}&limit=1000`),
         rows(`clan_gacha_history?select=id,item_id,item_name,rarity,is_duplicate,refund_kyrstal,created_at&clan_id=eq.${enc(id)}&order=created_at.desc&limit=20`),
-        rows(`clan_gacha_items?select=id,name,kind,icon,color_hex&limit=200`),
+        rows(`clan_gacha_items?select=id,name,kind,icon,color_hex&limit=1000`),
       ]);
       if (!clanRows.length) return fail(404, "Clan tidak ditemukan.");
       // deno-lint-ignore no-explicit-any
@@ -5476,7 +5476,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const filter = clanId ? `&clan_id=eq.${enc(clanId)}` : "";
       const [catalog, pity, inventory, history] = await Promise.all([
-        rows(`clan_gacha_items?select=*&order=rarity.asc,kind.asc,name.asc&limit=300`),
+        rows(`clan_gacha_items?select=*&order=rarity.asc,kind.asc,name.asc&limit=1000`),
         rows(`clan_gacha_pity?select=*${filter}&limit=10000`),
         rows(`clan_gacha_inventory?select=item_id${filter}&limit=10000`),
         rows(`clan_gacha_history?select=item_id,item_name,rarity,is_duplicate,refund_kyrstal,created_at${filter}&order=created_at.desc&limit=100`),

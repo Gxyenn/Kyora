@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -91,7 +92,7 @@ internal fun PapanClan(
                 start = 16.dp,
                 end = 16.dp,
                 top = 4.dp,
-                bottom = if (myClan != null) 180.dp else 120.dp,
+                bottom = if (myClan != null) 96.dp else 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -162,7 +163,8 @@ internal fun PapanClan(
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 108.dp)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
                     .background(

@@ -52,7 +52,7 @@ export async function petaEquippedGacha(
     const itemIds = [...new Set((eqRows as any[]).map((r) => String(r.item_id)).filter(Boolean))];
     if (!itemIds.length) return m;
     const itemRows = await deps.rows(
-      `clan_gacha_items?select=id,kind,icon,symbol,color_hex&id=in.(${itemIds.map(enc).join(",")})&limit=200`,
+      `clan_gacha_items?select=id,kind,icon,symbol,color_hex&id=in.(${itemIds.map(enc).join(",")})&limit=1000`,
     );
     // deno-lint-ignore no-explicit-any
     const itemMap = new Map((itemRows as any[]).map((i) => [String(i.id), i]));
