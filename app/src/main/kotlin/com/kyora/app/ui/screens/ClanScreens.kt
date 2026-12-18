@@ -90,7 +90,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private enum class ClanAtasTab { BERANDA, GACHA, KELOLA }
+private enum class ClanAtasTab { BERANDA, GACHA }
 
 /** Ubah timestamp ISO server menjadi kalimat relatif ("2 jam lalu"). */
 internal fun waktuRelatifIso(iso: String): String {
@@ -154,6 +154,7 @@ fun ClanHubScreen(
     var detailClanId by remember { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showIconPreview by remember { mutableStateOf(false) }
+    var showKelola by remember { mutableStateOf(false) }
 
     var myData by remember { mutableStateOf<ClanMeData?>(null) }
     var myLoading by remember { mutableStateOf(true) }
@@ -183,6 +184,7 @@ fun ClanHubScreen(
     val dataClan = myData
     BackHandler {
         when {
+            showKelola -> showKelola = false
             detailClanId != null -> detailClanId = null
             myData?.clan != null && tab != ClanAtasTab.BERANDA -> tab = ClanAtasTab.BERANDA
             else -> onBack()
@@ -191,9 +193,10 @@ fun ClanHubScreen(
 
     Column(modifier = Modifier.fillMaxSize().kyoraAmbientGlow()) {
         com.kyora.app.ui.components.KyoraPageTitle(
-            title = if (myData?.clan != null && detailClanId == null && tab == ClanAtasTab.GACHA) "Gacha Clan" else "Clan",
+            title = if (showKelola && myData?.clan != null) "Kelola Clan" else if (myData?.clan != null && detailClanId == null && tab == ClanAtasTab.GACHA) "Gacha Clan" else "Clan",
             onBack = {
                 when {
+                    showKelola -> showKelola = false
                     detailClanId != null -> detailClanId = null
                     myData?.clan != null && tab != ClanAtasTab.BERANDA -> tab = ClanAtasTab.BERANDA
                     else -> onBack()
@@ -229,13 +232,29 @@ fun ClanHubScreen(
                 onOpenIconPreview = { showIconPreview = true },
                 onBackToList = { detailClanId = null },
             )
+        } else if (showKelola && dataClan?.clan != null) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            KelolaClanTab(
+                api = api,
+                myData = dataClan,
+                onChanged = { refreshKey++ },
+                onLeftOrDisbanded = {
+                    showKelola = false
+                    tab = ClanAtasTab.BERANDA
+                    refreshKey++
+                },
+                onOpenGacha = {
+                    showKelola = false
+                    tab = ClanAtasTab.GACHA
+                },
+            )
+            }
         } else {
             if (myData?.clan != null) {
                 SegmentedTabClan(
                     items = listOf(
                         ClanAtasTab.BERANDA.name to "Beranda",
                         ClanAtasTab.GACHA.name to "Gacha",
-                        ClanAtasTab.KELOLA.name to "Kelola",
                     ),
                     selected = tab.name,
                     onSelect = { kode -> ClanAtasTab.entries.firstOrNull { it.name == kode }?.let { tab = it } },
@@ -255,7 +274,7 @@ fun ClanHubScreen(
                             refreshKey = refreshKey,
                             onOpenProfile = onOpenProfile,
                             onOpenDetail = { detailClanId = it },
-                            onOpenKelola = { tab = ClanAtasTab.KELOLA },
+                            onOpenKelola = { showKelola = true },
                             onChanged = { refreshKey++ },
                         )
                         ClanAtasTab.GACHA -> ClanGachaTab(
@@ -263,16 +282,6 @@ fun ClanHubScreen(
                             myData = aktif,
                             refreshKey = refreshKey,
                             onChanged = { refreshKey++ },
-                        )
-                        ClanAtasTab.KELOLA -> KelolaClanTab(
-                            api = api,
-                            myData = aktif,
-                            onChanged = { refreshKey++ },
-                            onLeftOrDisbanded = {
-                                tab = ClanAtasTab.BERANDA
-                                refreshKey++
-                            },
-                            onOpenGacha = { tab = ClanAtasTab.GACHA },
                         )
                     }
                 } else ClanBerandaTab(
@@ -977,10 +986,10 @@ internal fun TombolKecil(label: String, latar: Color = ClanUnguPenuh, teks: Colo
     Text(
         label,
         color = teks,
-        fontSize = 11.5.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
-        modifier = modifier.clip(RoundedCornerShape(50)).background(latar).kyoraClickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier.clip(RoundedCornerShape(50)).background(latar).kyoraClickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 11.dp),
     )
 }
 

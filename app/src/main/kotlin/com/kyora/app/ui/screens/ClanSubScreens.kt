@@ -405,23 +405,7 @@ internal fun ClanSettingsTab(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("Profil & Tipe Keanggotaan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (mengunggah) "Mengunggah…" else "Ganti Banner Clan",
-                        color = KyoraForeground,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(50))
-                            .background(KyoraSecondary)
-                            .kyoraClickable(enabled = !mengunggah) {
-                                unggahBanner = true
-                                pilihGambar.launch("image/*")
-                            }
-                            .padding(vertical = 10.dp),
-                    )
-                    Text("Ganti nama/tag clan lewat menu Kelola Clan > Ganti Nama & Tag (ganti nama butuh 10.000 Kyrstal di kas clan, cooldown 30 hari).", color = KyoraMutedForeground, fontSize = 11.sp)
+                    Text("Ganti nama/tag clan lewat Kelola Clan > Profil (ganti nama butuh 10.000 Kyrstal di kas clan, cooldown 30 hari).", color = KyoraMutedForeground, fontSize = 11.sp)
                     OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
