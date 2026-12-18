@@ -581,7 +581,7 @@ private fun KelolaTinjauanKick(api: ClanApi, clanId: String, onChanged: () -> Un
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Permintaan kick dari Officer menunggu persetujuan Leader.", color = KyoraMutedForeground, fontSize = 13.sp)
         when {
-            loading -> LoadingState()
+            loading -> Text("Memuat daftar permintaan...", color = KyoraMutedForeground, fontSize = 13.5.sp)
             items.isEmpty() -> Text("Tidak ada permintaan kick yang menunggu tinjauan.", color = KyoraMutedForeground, fontSize = 13.5.sp)
             else -> items.forEach { r ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
