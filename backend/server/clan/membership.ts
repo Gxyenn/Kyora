@@ -247,7 +247,7 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
       const targetId = String(body.user_id ?? "").trim();
       if (!targetId) throw tidakValid("user_id wajib diisi.");
 
-      cekRpcOk(
+      const res = cekRpcOk(
         await deps.rpcJson("kyora_clan_kick", {
           p_actor: me.sub,
           p_clan_id: clanId,
@@ -255,7 +255,67 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
         }),
         "Gagal mengeluarkan anggota.",
       );
-      return deps.ok({ ok: true, kicked_user_id: targetId });
+      return deps.ok({
+        ok: true,
+        pending: res.pending === true,
+        request_id: res.request_id ? String(res.request_id) : null,
+        kicked_user_id: res.pending === true ? null : targetId,
+      });
+    }
+
+    // GET /clan/:id/kick-requests — daftar permintaan kick dari Officer yang menunggu tinjauan Leader
+    const matchKickReqs = path.match(/^\/clan\/([^/]+)\/kick-requests$/);
+    if (matchKickReqs && method === "GET") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchKickReqs[1], "ID clan");
+      const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
+      if (!mem.length || !["leader", "officer"].includes(String(mem[0].role ?? ""))) {
+        throw dilarang("Hanya Leader atau Officer yang bisa melihat permintaan kick.");
+      }
+      const list = await deps.rows(
+        `clan_kick_requests?select=*&clan_id=eq.${enc(clanId)}&status=eq.pending&order=created_at.desc&limit=50`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const ids = list.flatMap((r: any) => [String(r.requester_id), String(r.target_id)]);
+      const usersMap = await petaPengguna(deps, ids);
+      // deno-lint-ignore no-explicit-any
+      const items = list.map((r: any) => {
+        const reqU = usersMap.get(String(r.requester_id));
+        const tgtU = usersMap.get(String(r.target_id));
+        return {
+          id: String(r.id),
+          requester_id: String(r.requester_id),
+          requester_name: reqU ? String(reqU.name ?? "Pengguna") : "Pengguna",
+          target_id: String(r.target_id),
+          target_name: tgtU ? String(tgtU.name ?? "Pengguna") : "Pengguna",
+          target_avatar: tgtU ? String(tgtU.avatar_url ?? "") : "",
+          reason: String(r.reason ?? ""),
+          created_at: String(r.created_at),
+        };
+      });
+      return deps.ok({ items });
+    }
+
+    // POST /clan/:id/kick-requests/:requestId — Leader menyetujui / menolak permintaan kick dari Officer
+    const matchKickReview = path.match(/^\/clan\/([^/]+)\/kick-requests\/([^/]+)$/);
+    if (matchKickReview && method === "POST") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchKickReview[1], "ID clan");
+      const requestId = wajibUuid(matchKickReview[2], "ID permintaan");
+      const body = await deps.readBody();
+      const approve = body.approve === true;
+      const res = cekRpcOk(
+        await deps.rpcJson("kyora_clan_kick_review", {
+          p_actor: me.sub,
+          p_clan_id: clanId,
+          p_request_id: requestId,
+          p_approve: approve,
+        }),
+        "Gagal memproses permintaan kick.",
+      );
+      return deps.ok({ ok: true, approved: res.approved === true });
     }
 
     // POST /clan/:id/members/:userId/role

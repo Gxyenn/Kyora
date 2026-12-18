@@ -4,14 +4,12 @@
  *  Daftar role, peringkat, dan matriks izin harus SAMA dengan tabel `public.clan_roles` dan
  *  `public.clan_role_permissions` di migrasi SQL.
  */
-export const ROLE_CLAN = ["leader", "vice", "admiral", "officer", "member"] as const;
+export const ROLE_CLAN = ["leader", "officer", "member"] as const;
 export type RoleClan = (typeof ROLE_CLAN)[number];
 
 /** Makin besar = makin berwenang. */
 export const PERINGKAT_ROLE: Readonly<Record<RoleClan, number>> = {
   leader: 50,
-  vice: 40,
-  admiral: 30,
   officer: 20,
   member: 10,
 };
@@ -19,7 +17,6 @@ export const PERINGKAT_ROLE: Readonly<Record<RoleClan, number>> = {
 export const IZIN_CLAN = [
   "edit_clan",
   "edit_settings",
-  "disband_clan",
   "transfer_leader",
   "invite_member",
   "review_requests",
@@ -37,7 +34,6 @@ export const MATRIKS_IZIN: Readonly<Record<RoleClan, readonly IzinClan[]>> = {
   leader: [
     "edit_clan",
     "edit_settings",
-    "disband_clan",
     "transfer_leader",
     "invite_member",
     "review_requests",
@@ -49,31 +45,14 @@ export const MATRIKS_IZIN: Readonly<Record<RoleClan, readonly IzinClan[]>> = {
     "buy_cosmetic",
     "moderate_chat",
   ],
-  vice: [
+  officer: [
+    "edit_clan",
+    "edit_settings",
     "invite_member",
     "review_requests",
     "kick_member",
-    "change_role",
-    "post_announcement",
-    "pin_announcement",
     "manage_wallet",
     "buy_cosmetic",
-    "moderate_chat",
-  ],
-  admiral: [
-    "invite_member",
-    "review_requests",
-    "kick_member",
-    "change_role",
-    "post_announcement",
-    "pin_announcement",
-    "moderate_chat",
-  ],
-  officer: [
-    "invite_member",
-    "review_requests",
-    "kick_member",
-    "post_announcement",
     "moderate_chat",
   ],
   member: [],

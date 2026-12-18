@@ -358,8 +358,8 @@ internal fun ClanSettingsTab(
     if (!canEdit && !canSettings) {
         ClanStateCard(
             icon = ClanIcons.InviteLock,
-            title = "Khusus Ketua Clan",
-            subtitle = "Pengaturan clan hanya dapat diubah oleh Ketua clan.",
+            title = "Khusus Leader & Officer",
+            subtitle = "Pengaturan clan hanya dapat diubah oleh Leader atau Officer.",
             actionLabel = "Lihat Preview Ikon Clan",
             onAction = onOpenIconPreview,
         )
@@ -497,7 +497,7 @@ internal fun ClanIconPreviewScreen(onBack: () -> Unit) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("leader", "vice", "admiral", "officer", "member").forEach { RoleBadgeChip(it) }
+                listOf("leader", "officer", "member").forEach { RoleBadgeChip(it) }
             }
         }
         items(all, key = { it.first }) { (label, icon) ->

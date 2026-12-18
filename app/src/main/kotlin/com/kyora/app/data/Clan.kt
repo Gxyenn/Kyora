@@ -929,8 +929,31 @@ class ClanApi(private val cloud: KyoraCloud) {
         }
     }
 
-    suspend fun kickMember(clanId: String, userId: String): Result<Unit> = runCatching {
-        cloud.clanCall("POST", "/clan/$clanId/kick", JSONObject().put("user_id", userId))
+    suspend fun kickMember(clanId: String, userId: String): Result<Boolean> = runCatching {
+        val data = cloud.clanCall("POST", "/clan/$clanId/kick", JSONObject().put("user_id", userId)).optJSONObject("data")
+        data?.optBoolean("pending", false) ?: false
+    }
+
+    suspend fun getKickRequests(clanId: String): Result<List<ClanKickRequestItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/kick-requests").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanKickRequestItem(
+                id = o.optString("id"),
+                requesterId = o.optString("requester_id"),
+                requesterName = o.optString("requester_name", "Pengguna"),
+                targetId = o.optString("target_id"),
+                targetName = o.optString("target_name", "Pengguna"),
+                targetAvatar = o.optString("target_avatar"),
+                reason = o.optString("reason"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+    }
+
+    suspend fun reviewKickRequest(clanId: String, requestId: String, approve: Boolean): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/kick-requests/$requestId", JSONObject().put("approve", approve))
         Unit
     }
 
@@ -1450,3 +1473,14 @@ class ClanApi(private val cloud: KyoraCloud) {
         }
     }
 }
+
+data class ClanKickRequestItem(
+    val id: String,
+    val requesterId: String,
+    val requesterName: String,
+    val targetId: String,
+    val targetName: String,
+    val targetAvatar: String,
+    val reason: String,
+    val createdAt: String,
+)

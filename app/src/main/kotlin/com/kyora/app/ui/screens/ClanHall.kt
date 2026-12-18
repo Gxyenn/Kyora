@@ -152,7 +152,7 @@ internal fun ClanHallScreen(
     Column(Modifier.fillMaxSize().kyoraAmbientGlow()) {
         KyoraPageTitle(
             title = "Clan Hall",
-            subtitle = if (isHost) "Kamu host · Leader/Vice" else "Nobar bareng clan",
+            subtitle = if (isHost) "Kamu host · Leader/Officer" else "Nobar bareng clan",
             onBack = onBack,
             modifier = Modifier.padding(horizontal = 16.dp),
             ringkas = true,
@@ -204,7 +204,7 @@ internal fun ClanHallScreen(
                         ClanStateCard(
                             icon = ClanIcons.ClanCrest,
                             title = "Belum Ada Tayangan",
-                            subtitle = if (isHost) "Pilih tontonan dari katalog Kyora untuk memulai nobar." else "Host (Leader/Vice) belum memilih tontonan.",
+                            subtitle = if (isHost) "Pilih tontonan dari katalog Kyora untuk memulai nobar." else "Host (Leader/Officer) belum memilih tontonan.",
                             actionLabel = if (isHost) "Pilih Tontonan" else null,
                             onAction = if (isHost) ({ showPicker = true }) else null,
                         )

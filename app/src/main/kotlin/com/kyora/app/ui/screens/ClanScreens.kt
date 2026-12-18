@@ -713,7 +713,7 @@ internal fun ClanDetailView(
                 val penuh = p.clan.memberCount >= p.clan.maxMembers
                 if (isMyClan) {
                     TombolPilLebar(
-                        if (myData?.role == "leader") "Kamu Ketua clan ini" else "Kamu anggota clan ini",
+                        if (myData?.role == "leader") "Kamu Leader clan ini" else "Kamu anggota clan ini",
                         ClanIcons.ClanCrestActive,
                         aktif = false,
                     ) { }
@@ -778,17 +778,15 @@ internal fun ClanDetailView(
                     }
                 }
 
-                if (isMyClan) {
-                    val ketua = myData?.role == "leader"
+                if (isMyClan && myData?.role != "leader") {
                     Text(
-                        if (ketua) "Bubarkan Clan" else "Keluar Clan",
+                        "Keluar Clan",
                         color = KyoraDestructive,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(KyoraDestructive.copy(alpha = 0.14f)).kyoraClickable {
-                            konfirmasi = if (ketua) "Bubarkan clan ini? Tidak bisa dibatalkan." to { aksi("Clan dibubarkan") { api.disbandClan(clanId) } }
-                            else "Keluar dari clan ini?" to { aksi("Berhasil keluar dari clan") { api.leaveClan(clanId) } }
+                            konfirmasi = "Keluar dari clan ini?" to { aksi("Berhasil keluar dari clan") { api.leaveClan(clanId) } }
                         }.padding(vertical = 12.dp),
                     )
                 }
@@ -1016,9 +1014,7 @@ private fun KosongPanel(teks: String) {
 
 internal fun peringkatJabatan(role: String?): Int = when (role) {
     "leader" -> 50
-    "vice" -> 40
-    "admiral" -> 30
-    "officer" -> 20
+    "officer", "vice", "admiral" -> 20
     "member" -> 10
     else -> 0
 }

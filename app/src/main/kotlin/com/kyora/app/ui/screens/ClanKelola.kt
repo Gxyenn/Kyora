@@ -74,7 +74,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class TabKelola { BADGE, PROFIL, JOIN, ROLE, UNDANG, LAINNYA }
+private enum class TabKelola { BADGE, AKTIVITAS, PROFIL, JOIN, ROLE, TINJAUAN, UNDANG, LAINNYA }
 
 /**
  * Halaman Kelola Clan sebagai tab (bukan popup). Tab yang tampil mengikuti izin peran:
@@ -98,8 +98,10 @@ internal fun KelolaClanTab(
 
     val daftarTab = buildList {
         add(TabKelola.BADGE to "Badge")
+        add(TabKelola.AKTIVITAS to "Aktivitas")
         if (perms.contains("edit_clan")) { add(TabKelola.PROFIL to "Profil"); add(TabKelola.JOIN to "Join") }
         if (perms.contains("change_role")) add(TabKelola.ROLE to "Role")
+        if (role == "leader") add(TabKelola.TINJAUAN to "Tinjauan")
         if (perms.contains("invite_member")) add(TabKelola.UNDANG to "Undang")
         add(TabKelola.LAINNYA to "Lainnya")
     }
@@ -138,6 +140,7 @@ internal fun KelolaClanTab(
         ) {
             when (tab) {
                 TabKelola.BADGE -> KelolaBadge(myData, onOpenGacha)
+                TabKelola.AKTIVITAS -> ActivityLogPanel(api, clan.id)
                 TabKelola.PROFIL -> {
                     KelolaTampilan(api, myData, onChanged)
                     KelolaIdentitas(api, myData, onChanged)
@@ -147,20 +150,12 @@ internal fun KelolaClanTab(
                     KelolaMinLevel(api, myData, onChanged)
                 }
                 TabKelola.ROLE -> KelolaRole(api, myData, onChanged)
+                TabKelola.TINJAUAN -> KelolaTinjauanKick(api, clan.id, onChanged)
                 TabKelola.UNDANG -> KelolaUndang(api, clan.id, onChanged)
                 TabKelola.LAINNYA -> {
                     if (role == "leader") {
                         Text("Pindah Leader", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                         KelolaTransfer(api, myData, onChanged)
-                        Text("Bubarkan Clan", color = KyoraDestructive, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        TombolKecil("Bubarkan clan ${clan.name}", KyoraDestructive, Color.White, Modifier.fillMaxWidth()) {
-                            konfirmasi = "Bubarkan clan ${clan.name}? Tidak bisa dibatalkan." to {
-                                scope.launch {
-                                    api.disbandClan(clan.id).onSuccess { onLeftOrDisbanded() }
-                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
-                                }
-                            }
-                        }
                     } else {
                         Text("Jeda 24 jam khusus untuk kembali ke clan ini setelah keluar.", color = KyoraMutedForeground, fontSize = 13.5.sp)
                         TombolKecil("Keluar dari ${clan.name}", KyoraDestructive, Color.White, Modifier.fillMaxWidth()) {
@@ -425,10 +420,10 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
             else "Memakai badge otomatis sesuai level clan.",
             color = KyoraMutedForeground, fontSize = 13.sp,
         )
-        if (myData.permissions.contains("edit_clan") || myData.role == "leader" || myData.role == "vice") {
+        if (myData.permissions.contains("edit_clan") || myData.role == "leader" || myData.role == "officer") {
             TombolKecil("Atur Emblem & Warna di Gacha", ClanUnguPenuh, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { onOpenGacha() }
         } else {
-            Text("Emblem & warna hanya bisa dipasang Leader atau Vice.", color = KyoraMutedForeground, fontSize = 12.5.sp)
+            Text("Emblem & warna hanya bisa dipasang Leader atau Officer.", color = KyoraMutedForeground, fontSize = 12.5.sp)
         }
     }
 }
@@ -538,14 +533,10 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
         members = semua.distinctBy { it.userId }
         api.getClanProfile(clan.id).onSuccess { level = it.progression.level }
     }
-    val kuota = mapOf(
-        "vice" to 1,
-        "admiral" to 1 + level / 10,
-        "officer" to 2 + level / 5,
-    )
+    val kuotaOfficer = 2 + level / 5
     val dapatDiatur = members.filter { it.role != "leader" && peringkatJabatan(myData.role) > peringkatJabatan(it.role) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Kuota role untuk Level $level: Vice ${kuota["vice"]}, Admiral ${kuota["admiral"]}, Officer ${kuota["officer"]}.", color = KyoraMutedForeground, fontSize = 13.sp)
+        Text("Kuota Officer untuk Level $level: maksimal $kuotaOfficer Officer.", color = KyoraMutedForeground, fontSize = 13.sp)
         if (dapatDiatur.isEmpty()) {
             Text("Belum ada anggota dengan jabatan di bawahmu untuk diatur.", color = KyoraMutedForeground, fontSize = 13.5.sp)
         }
@@ -558,7 +549,7 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
                     RoleBadgeChip(m.role)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("member", "officer", "admiral", "vice").forEach { target ->
+                    listOf("member", "officer").forEach { target ->
                         if (peringkatJabatan(myData.role) > peringkatJabatan(target)) {
                             ChipPilih(target.replaceFirstChar { it.uppercase() }, m.role == target) {
                                 if (m.role != target) scope.launch {
@@ -566,6 +557,55 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
                                         .onSuccess { reload++; onChanged() }
                                         .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KelolaTinjauanKick(api: ClanApi, clanId: String, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(true) }
+    var items by remember { mutableStateOf<List<com.kyora.app.data.ClanKickRequestItem>>(emptyList()) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(clanId, reload) {
+        loading = true
+        api.getKickRequests(clanId).onSuccess { items = it }
+        loading = false
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Permintaan kick dari Officer menunggu persetujuan Leader.", color = KyoraMutedForeground, fontSize = 13.sp)
+        when {
+            loading -> LoadingState()
+            items.isEmpty() -> Text("Tidak ada permintaan kick yang menunggu tinjauan.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            else -> items.forEach { r ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        UserAvatar(name = r.targetName, avatarUrl = r.targetAvatar, size = 34.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.targetName, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Diajukan oleh ${r.requesterName} · ${waktuRelatifIso(r.createdAt)}", color = KyoraMutedForeground, fontSize = 12.sp)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TombolKecil("Setujui Kick", KyoraDestructive, Color.White, Modifier.weight(1f)) {
+                            scope.launch {
+                                api.reviewKickRequest(clanId, r.id, true)
+                                    .onSuccess { Toast.makeText(ctx, "Anggota dikeluarkan", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
+                                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                            }
+                        }
+                        TombolKecil("Tolak", KyoraSecondary, KyoraForeground, Modifier.weight(1f)) {
+                            scope.launch {
+                                api.reviewKickRequest(clanId, r.id, false)
+                                    .onSuccess { Toast.makeText(ctx, "Permintaan ditolak", Toast.LENGTH_SHORT).show(); reload++ }
+                                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                             }
                         }
                     }
@@ -662,7 +702,7 @@ private fun KelolaTransfer(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().kyoraClickable { paham = !paham }) {
                 Checkbox(checked = paham, onCheckedChange = { paham = it })
-                Text("Saya paham kepemimpinan akan berpindah dan saya turun menjadi Vice.", color = KyoraForeground, fontSize = 13.5.sp)
+                Text("Saya paham kepemimpinan akan berpindah dan saya turun menjadi Officer.", color = KyoraForeground, fontSize = 13.5.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TombolKecil("Batal", KyoraSecondary, KyoraForeground, Modifier.weight(1f)) { kandidat = null; paham = false }
@@ -719,7 +759,7 @@ internal fun SheetAksiAnggota(
             if (bisaUbahRole) {
                 Text("Ganti Role", color = KyoraMutedForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("member", "officer", "admiral", "vice").forEach { target ->
+                    listOf("member", "officer").forEach { target ->
                         if (peringkatJabatan(myRole) > peringkatJabatan(target)) {
                             ChipPilih(target.replaceFirstChar { it.uppercase() }, m.role == target) {
                                 if (m.role != target) {
@@ -746,11 +786,18 @@ internal fun SheetAksiAnggota(
                 }
             }
             if (bisaKelola) {
-                MenuKelola("Keluarkan dari Clan", ClanIcons.InviteLock, "Butuh konfirmasi", bahaya = true) {
-                    konfirmasi = "Keluarkan ${m.name} dari clan?" to {
+                val judulKick = if (myRole == "officer") "Ajukan Kick (Tinjauan Leader)" else "Keluarkan dari Clan"
+                val subKick = if (myRole == "officer") "Menunggu persetujuan Leader" else "Butuh konfirmasi"
+                MenuKelola(judulKick, ClanIcons.InviteLock, subKick, bahaya = true) {
+                    val tanya = if (myRole == "officer") "Ajukan kick ${m.name} untuk ditinjau Leader?" else "Keluarkan ${m.name} dari clan?"
+                    konfirmasi = tanya to {
                         scope.launch {
                             api.kickMember(clanId, m.userId)
-                                .onSuccess { Toast.makeText(ctx, "Anggota dikeluarkan", Toast.LENGTH_SHORT).show(); onChanged(); onDismiss() }
+                                .onSuccess { pending ->
+                                    val msg = if (pending) "Permintaan kick dikirim untuk ditinjau Leader" else "Anggota dikeluarkan"
+                                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                                    onChanged(); onDismiss()
+                                }
                                 .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                         }
                     }
