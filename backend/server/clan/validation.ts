@@ -112,8 +112,8 @@ export function validasiTipeKeanggotaan(raw: unknown): TipeKeanggotaan {
 
 export function validasiMaxMembers(raw: unknown): number {
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > 200) {
-    throw tidakValid("Kapasitas anggota harus bilangan bulat 1–200.");
+  if (!Number.isInteger(n) || n < 1 || n > 500) {
+    throw tidakValid("Kapasitas anggota harus bilangan bulat 1–500.");
   }
   return n;
 }

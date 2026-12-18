@@ -177,9 +177,9 @@ data class KyoraUser(
      */
     val publicId: String = "",
 ) {
-    /** Sisa jeda ganti nama dalam milidetik; `0` berarti sudah boleh diubah. */
+    /** Sisa jeda ganti nama dalam milidetik; `0` berarti sudah boleh diubah (Developer utama bebas jeda). */
     fun renameCooldownLeft(now: Long = System.currentTimeMillis()): Long =
-        (nameChangeAvailableAt - now).coerceAtLeast(0L)
+        if (AccountConfig.isOwner(email)) 0L else (nameChangeAvailableAt - now).coerceAtLeast(0L)
 
     /** Nama yang ditampilkan; username kustom menang atas nama Google. */
     val displayName: String

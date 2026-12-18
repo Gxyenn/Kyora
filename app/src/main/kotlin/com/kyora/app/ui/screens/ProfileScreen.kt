@@ -558,7 +558,7 @@ private fun IdentityCard(
                     tag = tag,
                     devTagStyle = devTagStyle,
                     adminTagStyle = adminTagStyle,
-                    fontSize = 10.5f,
+                    fontSize = 11.5f,
                     denganMedali = false,
                     userId = userId,
                     jarakAwal = 0.dp,
@@ -594,10 +594,10 @@ private fun IdentityCard(
                         }
                         .padding(horizontal = 2.dp, vertical = 2.dp),
                 ) {
-                    KyoraIdChip(publicId, fontSize = 10f)
+                    KyoraIdChip(publicId, fontSize = 10.5f)
                 }
             }
-            com.kyora.app.ui.components.LevelChip(com.kyora.app.KyoraApplication.repo.myId, fontSize = 10f)
+            com.kyora.app.ui.components.LevelChip(com.kyora.app.KyoraApplication.repo.myId, fontSize = 11.5f)
         }
 
         // ── Statistik: komponen [AngkaRingkas] yang sama dengan halaman profil orang lain,

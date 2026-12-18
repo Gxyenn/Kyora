@@ -93,9 +93,13 @@ internal fun tierDariSeed(seed: String): String = when (Math.floorMod(seed.hashC
     else -> "mahkota"
 }
 
-/** Style badge baru terbuka tiap kelipatan 50 level: Lv 1 / 50 / 100 / 150 / 200. */
+/** Style badge baru terbuka tiap kelipatan 50 level: Lv 1 / 50 / 100 / 150 / 200 (maks Lv 1000). */
 internal const val LEVEL_PER_STYLE_CLAN = 50
-internal const val LEVEL_MAKS_CLAN = 250
+internal const val LEVEL_MAKS_CLAN = 1000
+
+/** Kapasitas maksimal anggota clan sesuai level: 10 di Lv.1–4, +1 tiap 5 level hingga 210 di Lv.1000. */
+internal fun kapasitasAnggotaClan(level: Int): Int =
+    10 + (level.coerceIn(1, LEVEL_MAKS_CLAN) / 5)
 
 private val URUTAN_TIER_CLAN = listOf("bulat", "perisai", "bintang", "kristal", "mahkota")
 private val NAMA_TINGKAT_CLAN = listOf("Dasar", "Perisai", "Bintang", "Kristal", "Imperial")
@@ -969,11 +973,11 @@ fun LencanaClanBadge(
 
 /**
  * Badge clan kompak untuk baris nama pengguna (chat, komentar, profil, leaderboard, anggota).
- * Otomatis menyesuaikan tinggi dengan [fontSize] agar sejajar presisi dengan LevelChip.
+ * Ukurannya disesuaikan agar jelas terbaca dan tidak kekecilan di samping nama / badge peran.
  */
 @Composable
-fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 9.5f) {
-    val tinggi = (fontSize * 2.35f).coerceIn(22f, 38f).dp
+fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 10.5f) {
+    val tinggi = (fontSize * 2.55f).coerceIn(26f, 42f).dp
     LencanaClanBadge(
         tag = lencana.tag,
         tier = lencana.tier.ifBlank { "bulat" },

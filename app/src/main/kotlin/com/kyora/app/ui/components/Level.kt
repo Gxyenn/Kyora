@@ -522,11 +522,17 @@ fun DialogLevel(userId: String, onTutup: () -> Unit) {
     }
 }
 
-/** Lencana kecil "Lv.N" di samping ID. Tidak digambar selama datanya belum ada. */
+/** Lencana kecil "Lv.N" di samping ID / badge peran. Tidak digambar selama datanya belum ada. */
 @Composable
-fun LevelChip(userId: String, modifier: Modifier = Modifier, fontSize: Float = 9f) {
-    LaunchedEffect(userId) { XpStore.minta(userId) }
-    val xp = XpStore[userId] ?: return
+fun LevelChip(
+    userId: String,
+    modifier: Modifier = Modifier,
+    fontSize: Float = 10f,
+    xpOverride: Long? = null,
+) {
+    LaunchedEffect(userId) { if (userId.isNotBlank()) XpStore.minta(userId) }
+    val xp = xpOverride ?: XpStore[userId] ?: return
+    val fs = fontSize.coerceAtLeast(9.5f)
     val level = XpStore.level(xp)
     val idx = XpStore.indeksTier(level)
     val t = TIER[idx]
@@ -553,18 +559,18 @@ fun LevelChip(userId: String, modifier: Modifier = Modifier, fontSize: Float = 9
                 ),
                 bentuk,
             )
-            .padding(start = 2.dp, end = 6.dp),
+            .padding(start = 3.dp, end = 7.dp, top = 1.5.dp, bottom = 1.5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IkonLevel(level, (fontSize + 5f).dp)
-        Spacer(Modifier.width(2.dp))
+        IkonLevel(level, (fs + 5.5f).dp)
+        Spacer(Modifier.width(2.5.dp))
         Text(
             "Lv.$level",
             color = lerp(t.warna, Color.White, 0.65f),
-            fontSize = fontSize.sp,
+            fontSize = fs.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
-            style = gayaTeksRapat(fontSize),
+            style = gayaTeksRapat(fs),
         )
     }
 }

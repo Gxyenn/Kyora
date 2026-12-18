@@ -672,25 +672,30 @@ async function simpanMedia(
           FROM public.media WHERE user_id = ${userId} AND sha256 = ${sha} LIMIT 1`;
       if (ada.length) return { row: ada[0] as MediaBaris, baru: false };
 
-      // Media `qris` adalah aset global (satu gambar untuk semua pengguna), jadi tidak
-      // dihitung ke kuota pribadi pemiliknya.
-      const [k] = await tx`
-        SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
-          FROM public.media WHERE user_id = ${userId} AND kind <> 'qris'`;
-      const jumlah = Number(k?.jumlah ?? 0);
-      const total = Number(k?.total ?? 0);
-      if (jumlah >= MEDIA_MAKS_JUMLAH) {
-        throw new GalatMedia(
-          429,
-          `Kuota media penuh: maksimal ${MEDIA_MAKS_JUMLAH} berkas per akun. Hapus beberapa media lama lalu coba lagi.`,
-        );
-      }
-      if (total + bytes.length > MEDIA_MAKS_TOTAL_BYTE) {
-        const mb = (MEDIA_MAKS_TOTAL_BYTE / 1024 / 1024).toFixed(0);
-        throw new GalatMedia(
-          429,
-          `Kuota penyimpanan media penuh: maksimal ${mb} MB per akun. Hapus beberapa media lama lalu coba lagi.`,
-        );
+      // Media `qris` adalah aset global (satu gambar untuk semua pengguna), dan akun Developer
+      // Utama tidak dikenai batas kuota unggah PFP/banner/media.
+      const [akunRow] = await tx`
+        SELECT lower(trim(coalesce(email, ''))) AS email FROM public.users WHERE id = ${userId} LIMIT 1`;
+      const devUtamaMedia = OWNER_EMAILS.has(String(akunRow?.email ?? ""));
+      if (!devUtamaMedia) {
+        const [k] = await tx`
+          SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
+            FROM public.media WHERE user_id = ${userId} AND kind <> 'qris'`;
+        const jumlah = Number(k?.jumlah ?? 0);
+        const total = Number(k?.total ?? 0);
+        if (jumlah >= MEDIA_MAKS_JUMLAH) {
+          throw new GalatMedia(
+            429,
+            `Kuota media penuh: maksimal ${MEDIA_MAKS_JUMLAH} berkas per akun. Hapus beberapa media lama lalu coba lagi.`,
+          );
+        }
+        if (total + bytes.length > MEDIA_MAKS_TOTAL_BYTE) {
+          const mb = (MEDIA_MAKS_TOTAL_BYTE / 1024 / 1024).toFixed(0);
+          throw new GalatMedia(
+            429,
+            `Kuota penyimpanan media penuh: maksimal ${mb} MB per akun. Hapus beberapa media lama lalu coba lagi.`,
+          );
+        }
       }
 
       const row = await tx`
@@ -4230,8 +4235,10 @@ const mapUser = (r: any) => ({
   username: r.username ?? "",
   role: resolveRole(r.email, r.role),
   created_at: ms(r.created_at),
-  // Kapan nama boleh diubah lagi (epoch ms). Aplikasi memakai ini untuk menampilkan sisa jeda.
-  name_change_available_at: (r.name_changed_at ? ms(r.name_changed_at) : 0) + JEDA_GANTI_NAMA_MS,
+  // Kapan nama boleh diubah lagi (epoch ms). Developer Utama tidak dikenai jeda.
+  name_change_available_at: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase())
+    ? 0
+    : (r.name_changed_at ? ms(r.name_changed_at) : 0) + JEDA_GANTI_NAMA_MS,
   // Label tampilan (mis. "Moderator") dan apakah ia boleh membuka panel Developer.
   tag: r.tag ?? "",
   // Masa aktif Premium (epoch ms, 0 = tidak premium).
@@ -5981,63 +5988,66 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         }
         // deno-lint-ignore no-explicit-any
         const lama: any = baris[0] ?? {};
+        const devUtamaProfil = OWNER_EMAILS.has(String(sebelum.email ?? "").trim().toLowerCase());
 
-        const namaSekarang = String(lama.username ?? "");
-        const berubah = namaDiminta !== "" && namaDiminta !== namaSekarang;
-        if (berubah) {
-          const sisa = sisaJedaProfil(lama.name_changed_at);
-          if (sisa > 0) {
-            return fail(
-              429,
-              `Nama hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
-            );
+        if (!devUtamaProfil) {
+          const namaSekarang = String(lama.username ?? "");
+          const berubah = namaDiminta !== "" && namaDiminta !== namaSekarang;
+          if (berubah) {
+            const sisa = sisaJedaProfil(lama.name_changed_at);
+            if (sisa > 0) {
+              return fail(
+                429,
+                `Nama hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+              );
+            }
+            // Tandai sekarang — perubahan ini yang memulai jeda berikutnya.
+            await rows(`users?id=eq.${enc(sebelum.sub)}`, {
+              method: "PATCH",
+              headers: REPR,
+              body: JSON.stringify({ name_changed_at: new Date().toISOString() }),
+            });
           }
-          // Tandai sekarang — perubahan ini yang memulai jeda berikutnya.
-          await rows(`users?id=eq.${enc(sebelum.sub)}`, {
-            method: "PATCH",
-            headers: REPR,
-            body: JSON.stringify({ name_changed_at: new Date().toISOString() }),
-          });
-        }
 
-        const avatarDiminta = payload.avatar_url === undefined
-          ? String(lama.avatar_url ?? "")
-          : String(unproxyAvatar(String(payload.avatar_url ?? "")));
-        const avatarBerubah = payload.avatar_url !== undefined &&
-          avatarDiminta !== String(unproxyAvatar(String(lama.avatar_url ?? "")));
-        if (avatarBerubah) {
-          const sisa = sisaJedaProfil(lama.avatar_changed_at);
-          if (sisa > 0) {
-            return fail(
-              429,
-              `Foto profil hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
-            );
+          const avatarDiminta = payload.avatar_url === undefined
+            ? String(lama.avatar_url ?? "")
+            : String(unproxyAvatar(String(payload.avatar_url ?? "")));
+          const avatarBerubah = payload.avatar_url !== undefined &&
+            avatarDiminta !== String(unproxyAvatar(String(lama.avatar_url ?? "")));
+          if (avatarBerubah) {
+            const sisa = sisaJedaProfil(lama.avatar_changed_at);
+            if (sisa > 0) {
+              return fail(
+                429,
+                `Foto profil hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+              );
+            }
+            await rows(`users?id=eq.${enc(sebelum.sub)}`, {
+              method: "PATCH",
+              headers: REPR,
+              body: JSON.stringify({ avatar_changed_at: new Date().toISOString() }),
+            });
           }
-          await rows(`users?id=eq.${enc(sebelum.sub)}`, {
-            method: "PATCH",
-            headers: REPR,
-            body: JSON.stringify({ avatar_changed_at: new Date().toISOString() }),
-          });
-        }
 
-        const backgroundDiminta = payload.background_url === undefined
-          ? String(lama.background_url ?? "")
-          : String(unproxyAvatar(String(payload.background_url ?? "")));
-        const backgroundBerubah = payload.background_url !== undefined &&
-          backgroundDiminta !== String(unproxyAvatar(String(lama.background_url ?? "")));
-        if (backgroundBerubah && !bersihkanTanpaHak) {
-          const sisa = sisaJedaProfil(lama.background_changed_at);
-          if (sisa > 0) {
-            return fail(
-              429,
-              `Background hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
-            );
+          const backgroundDiminta = payload.background_url === undefined
+            ? String(lama.background_url ?? "")
+            : String(unproxyAvatar(String(payload.background_url ?? "")));
+          const backgroundBerubah = payload.background_url !== undefined &&
+            backgroundDiminta !== String(unproxyAvatar(String(lama.background_url ?? "")));
+          if (backgroundBerubah && !bersihkanTanpaHak) {
+            const sisa = sisaJedaProfil(lama.background_changed_at);
+            if (sisa > 0) {
+              return fail(
+                429,
+                `Background hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+              );
+            }
+            await rows(`users?id=eq.${enc(sebelum.sub)}`, {
+              method: "PATCH",
+              headers: REPR,
+              body: JSON.stringify({ background_changed_at: new Date().toISOString() }),
+            });
           }
-          await rows(`users?id=eq.${enc(sebelum.sub)}`, {
-            method: "PATCH",
-            headers: REPR,
-            body: JSON.stringify({ background_changed_at: new Date().toISOString() }),
-          });
         }
       }
       const me = await identifyAndSave(req, {

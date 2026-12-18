@@ -17,6 +17,7 @@ export const PERINGKAT_ROLE: Readonly<Record<RoleClan, number>> = {
 export const IZIN_CLAN = [
   "edit_clan",
   "edit_settings",
+  "disband_clan",
   "transfer_leader",
   "invite_member",
   "review_requests",
@@ -34,6 +35,7 @@ export const MATRIKS_IZIN: Readonly<Record<RoleClan, readonly IzinClan[]>> = {
   leader: [
     "edit_clan",
     "edit_settings",
+    "disband_clan",
     "transfer_leader",
     "invite_member",
     "review_requests",

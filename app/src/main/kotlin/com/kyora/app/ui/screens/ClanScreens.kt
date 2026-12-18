@@ -778,15 +778,20 @@ internal fun ClanDetailView(
                     }
                 }
 
-                if (isMyClan && myData?.role != "leader") {
+                if (isMyClan) {
+                    val isLeader = myData?.role == "leader"
                     Text(
-                        "Keluar Clan",
+                        if (isLeader) "Hapus Clan" else "Keluar Clan",
                         color = KyoraDestructive,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(KyoraDestructive.copy(alpha = 0.14f)).kyoraClickable {
-                            konfirmasi = "Keluar dari clan ini?" to { aksi("Berhasil keluar dari clan") { api.leaveClan(clanId) } }
+                            konfirmasi = if (isLeader) {
+                                "Hapus clan ini secara permanen? Tindakan ini tidak bisa dibatalkan." to { aksi("Clan berhasil dihapus") { api.disbandClan(clanId) } }
+                            } else {
+                                "Keluar dari clan ini?" to { aksi("Berhasil keluar dari clan") { api.leaveClan(clanId) } }
+                            }
                         }.padding(vertical = 12.dp),
                     )
                 }

@@ -295,7 +295,7 @@ fun LencanaPeran(
     tag: String = "",
     devTagStyle: String = "",
     adminTagStyle: String = "",
-    fontSize: Float = 7.5f,
+    fontSize: Float = 10f,
     denganMedali: Boolean = false,
     /** Id pengguna; bila diisi, data lencana disamakan di semua layar. */
     userId: String = "",
@@ -318,7 +318,10 @@ fun LencanaPeran(
     rataTengah: Boolean = false,
     /** `true` = tampilkan lengkap (Moderator/Admin + Top LB + Clan), khusus di halaman Profil. */
     tampilkanSemuaLencana: Boolean = false,
+    /** Lencana tambahan di baris utama (mis. LevelChip di halaman Profil). */
+    lencanaTambahan: (@Composable () -> Unit)? = null,
 ) {
+    val ukuran = fontSize.coerceAtLeast(9.5f)
     val catatan = com.kyora.app.data.ProfilLencana[userId]
     @Suppress("NAME_SHADOWING")
     val tag = catatan?.tag ?: tag
@@ -338,7 +341,7 @@ fun LencanaPeran(
     val peranTampil = developer || admin
     val tagPeringkatSemua = if (tampilkanSemuaLencana) daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif) else emptyList()
     val lencanaClan = if (hanyaPeringkat) null else com.kyora.app.data.LencanaClanStore[userId]
-    if (!peranTampil && !tagTampil && tagPeringkatSemua.isEmpty() && lencanaClan == null) return
+    if (!peranTampil && !tagTampil && tagPeringkatSemua.isEmpty() && lencanaClan == null && lencanaTambahan == null) return
 
     val susunan = when {
         rataTengah -> Alignment.CenterHorizontally
@@ -355,12 +358,12 @@ fun LencanaPeran(
         horizontalAlignment = susunan,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (peranTampil || tagTampil || lencanaClan != null) {
+        if (peranTampil || tagTampil || lencanaClan != null || lencanaTambahan != null) {
             Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
                 if (peranTampil || tagTampil) {
                     if (peranTampil && denganMedali) {
-                        if (developer) DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
-                        else AdminBadge(size = (fontSize + 3f).dp)
+                        if (developer) DevBadge(size = (ukuran + 3f).dp, gaya = devTagStyle)
+                        else AdminBadge(size = (ukuran + 3f).dp)
                     }
                     val gaya = when {
                         developer -> devTagStyle.ifBlank { "amber.kapsul.none" }
@@ -370,18 +373,19 @@ fun LencanaPeran(
                     TagDevBanner(
                         style = gayaTagDev(gaya),
                         teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
-                        fontSize = fontSize,
+                        fontSize = ukuran,
                         tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
                     )
                 }
                 if (lencanaClan != null) {
-                    com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = fontSize)
+                    com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = ukuran)
                 }
+                lencanaTambahan?.invoke()
             }
         }
         if (tagPeringkatSemua.isNotEmpty()) {
             Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
-                TagPeringkatSemua(levelRank = levelRankEfektif, giveawayRank = giveawayRankEfektif, fontSize = fontSize)
+                TagPeringkatSemua(levelRank = levelRankEfektif, giveawayRank = giveawayRankEfektif, fontSize = ukuran)
             }
         }
     }
@@ -523,7 +527,7 @@ fun UserNameWithRole(
             KyoraIdChip(publicId, fontSize = (fontSize * 0.62f).coerceAtLeast(9f))
         }
         if (userId.isNotBlank()) {
-            LevelChip(userId, fontSize = (fontSize * 0.68f).coerceAtLeast(9.5f))
+            LevelChip(userId, fontSize = (fontSize * 0.74f).coerceAtLeast(10f))
         }
         LencanaPeran(
             isOwner = isOwner,
@@ -531,7 +535,7 @@ fun UserNameWithRole(
             tag = tag,
             devTagStyle = devTagStyle,
             adminTagStyle = adminTagStyle,
-            fontSize = (fontSize - 5f).coerceAtLeast(9f),
+            fontSize = (fontSize - 3.5f).coerceAtLeast(10f),
             jarakAwal = 0.dp,
             userId = userId,
             levelRank = levelRank,

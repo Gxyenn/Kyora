@@ -156,6 +156,25 @@ internal fun KelolaClanTab(
                     if (role == "leader") {
                         Text("Pindah Leader", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                         KelolaTransfer(api, myData, onChanged)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Hapus Clan", color = KyoraDestructive, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            "Menghapus clan secara permanen beserta seluruh keanggotaannya. Tindakan ini tidak bisa dibatalkan.",
+                            color = KyoraMutedForeground,
+                            fontSize = 13.sp,
+                        )
+                        TombolKecil("Hapus clan ${clan.name}", KyoraDestructive, Color.White, Modifier.fillMaxWidth()) {
+                            konfirmasi = "Hapus clan ${clan.name} secara permanen? Tindakan ini tidak bisa dibatalkan." to {
+                                scope.launch {
+                                    api.disbandClan(clan.id)
+                                        .onSuccess {
+                                            Toast.makeText(ctx, "Clan berhasil dihapus", Toast.LENGTH_SHORT).show()
+                                            onLeftOrDisbanded()
+                                        }
+                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                                }
+                            }
+                        }
                     } else {
                         Text("Jeda 24 jam khusus untuk kembali ke clan ini setelah keluar.", color = KyoraMutedForeground, fontSize = 13.5.sp)
                         TombolKecil("Keluar dari ${clan.name}", KyoraDestructive, Color.White, Modifier.fillMaxWidth()) {
@@ -341,10 +360,17 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
             tier = emblemIdentitasClan(clan, tierDariLevel(level)),
             warnaHex = warnaTingkatClan(indeksAktif).let { if (clan.equippedColorHex.isNotBlank()) clan.equippedColorHex else it },
             emblem = emblemIdentitasClan(clan, tierDariLevel(level)),
-            tinggi = 56.dp,
+            tinggi = 62.dp,
             level = level,
         )
-        Text("${namaBadgeLengkapClan(level)} · Clan Lv.$level", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        Text("${namaBadgeLengkapClan(level)} · Clan Lv.$level/$LEVEL_MAKS_CLAN", color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            "Kapasitas anggota Lv.$level: maks ${kapasitasAnggotaClan(level)} anggota (+1 tiap 5 level, maks ${kapasitasAnggotaClan(LEVEL_MAKS_CLAN)} di Lv.$LEVEL_MAKS_CLAN)",
+            color = KyoraGold,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
         val berikut = levelStyleBerikutnyaClan(level)
         Text(
             if (berikut != null) "Style baru ${namaTingkatClan(indeksAktif + 1)} terbuka di Lv.$berikut (${berikut - level} level lagi)"
@@ -363,15 +389,15 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
             val terbuka = level >= levelAwalTingkatClan(i)
             Column(
                 Modifier
-                    .width(86.dp)
+                    .width(126.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (dilihat == i) KyoraPrimary.copy(alpha = 0.22f) else ClanKaca)
                     .kyoraClickable { dilihat = i }
-                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                    .padding(vertical = 12.dp, horizontal = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(i), warnaHex = warnaTingkatClan(i), emblem = kodeTingkatClan(i), tinggi = 28.dp, level = levelAwalTingkatClan(i))
+                LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(i), warnaHex = warnaTingkatClan(i), emblem = kodeTingkatClan(i), tinggi = 36.dp, level = levelAwalTingkatClan(i))
                 Text(namaTingkatClan(i), color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(
                     if (i == indeksAktif) "Aktif" else if (terbuka) "Terbuka" else "Lv.${levelAwalTingkatClan(i)}",
@@ -397,7 +423,7 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (aktif) KyoraPrimary.copy(alpha = 0.18f) else ClanKaca).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(dilihat), warnaHex = warnaTingkatClan(dilihat), emblem = kodeTingkatClan(dilihat), tinggi = 26.dp, level = lvMulai)
+            LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(dilihat), warnaHex = warnaTingkatClan(dilihat), emblem = kodeTingkatClan(dilihat), tinggi = 34.dp, level = lvMulai)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("${namaTingkatClan(dilihat)} ${romawiPeringkat(r)}", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)

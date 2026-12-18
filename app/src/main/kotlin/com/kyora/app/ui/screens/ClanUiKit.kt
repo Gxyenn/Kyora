@@ -633,7 +633,7 @@ internal fun BarisAnggotaClan(
                     tag = member.tag,
                     devTagStyle = member.devTagStyle,
                     adminTagStyle = member.adminTagStyle,
-                    fontSize = 9.5f,
+                    fontSize = 10.5f,
                     userId = member.userId,
                     jarakAwal = 0.dp,
                     levelRank = member.levelRank,

@@ -968,7 +968,7 @@ private fun KartuLevel(entri: LevelLeaderEntry) {
                 tag = entri.tag,
                 devTagStyle = entri.devTagStyle,
                 adminTagStyle = entri.adminTagStyle,
-                fontSize = 8.5f,
+                fontSize = 10f,
                 userId = entri.userId,
                 jarakAwal = 0.dp,
             )
@@ -1002,7 +1002,7 @@ private fun KartuGiveaway(entri: GiveawayLeaderEntry) {
                 tag = entri.tag,
                 devTagStyle = entri.devTagStyle,
                 adminTagStyle = entri.adminTagStyle,
-                fontSize = 8.5f,
+                fontSize = 10f,
                 userId = entri.userId,
                 jarakAwal = 0.dp,
             )

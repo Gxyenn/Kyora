@@ -115,6 +115,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.VideoSize
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -129,6 +130,7 @@ import androidx.media3.ui.PlayerView
 import com.kyora.app.data.Episode
 import com.kyora.app.data.SkipTimes
 import com.kyora.app.data.Stream
+import com.kyora.app.data.SubtitleTrack
 import com.kyora.app.ui.components.kyoraClickableTight
 import com.kyora.app.ui.components.KyoraFaceLoadingRing
 import com.kyora.app.ui.icons.KyoraIcons
@@ -207,8 +209,12 @@ fun KyoraVideoPlayer(
     servers: List<com.kyora.app.data.VideoServer> = emptyList(),
     serverTerpilih: Int = 1,
     onSelectServer: (Int) -> Unit = {},
-    /** Penyedia server aktif; menentukan header cadangan (hanya Kuramanime yang punya). */
+    /** Penyedia server aktif; menentukan header cadangan (Kuramanime / Tsukuyomi). */
     penyedia: String = "",
+    /** Sub-provider server aktif (Anikoto Vidstream/HD-2, VidPlay, KickAssAnime, Icarus, dsb.). */
+    subPenyedia: String = "",
+    /** Daftar track subtitle (`.vtt`/`.srt`) beserta `subtitle.headers` dinamis. */
+    subtitles: List<SubtitleTrack> = emptyList(),
     /**
      * Ambil ulang data episode dari API (URL stream membawa token yang bisa kedaluwarsa).
      * Dipanggil otomatis sekali saat server video menolak (403) dan oleh tombol "Coba Lagi".
@@ -523,17 +529,32 @@ fun KyoraVideoPlayer(
     //  - media beda (pindah episode)            → mulai dari `startPositionMs` episode baru,
     //    BUKAN dari posisi episode lama. Tanpa ini, pindah episode akan melompat ke detik yang
     //    sama di episode sebelumnya.
-    LaunchedEffect(streamUrl, retryToken, streamHeaders) {
+    val defaultSubtitleUrl = remember(subtitles) {
+        subtitles.firstOrNull { it.lang == "id" }?.url
+            ?: subtitles.firstOrNull { it.isDefault }?.url
+            ?: subtitles.firstOrNull()?.url
+    }
+    var selectedSubtitleUrl by remember(mediaId, defaultSubtitleUrl) {
+        mutableStateOf<String?>(defaultSubtitleUrl)
+    }
+    var lastSubtitleUrl by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(streamUrl, retryToken, streamHeaders, penyedia, subPenyedia, selectedSubtitleUrl) {
         playerError = null
         isBuffering = true
         // Header harus terpasang SEBELUM media dimuat, karena ExoPlayer membacanya saat
-        // membuka koneksi ke berkas video.
+        // membuka koneksi ke berkas video (.m3u8 + segmen) maupun subtitle (.vtt).
         PlayerHub.penyedia = penyedia
+        PlayerHub.subPenyedia = subPenyedia
+        PlayerHub.activeStreamUrl = streamUrl
+        PlayerHub.applySubtitleHeaders(subtitles)
         val headersChanged = PlayerHub.applyStreamHeaders(streamHeaders)
+        val subtitleChanged = lastSubtitleUrl != selectedSubtitleUrl
         // Kalau media yang sama sudah termuat (mis. kembali dari Mini Player ke layar Tonton),
         // jangan muat ulang — cukup lanjutkan pemutaran yang sedang berjalan. Kecuali headernya
-        // baru berubah: saat itu media memang harus diambil ulang dengan header yang benar.
+        // atau track subtitle baru berubah: saat itu media diambil ulang di posisi yang sama.
         val alreadyLoaded = !headersChanged &&
+            !subtitleChanged &&
             PlayerHub.loadedUrl == streamUrl &&
             PlayerHub.loadedMediaId == mediaId &&
             player.mediaItemCount > 0
@@ -558,9 +579,35 @@ fun KyoraVideoPlayer(
         lastSavedAt = 0L
         pemulihanLanjutan = false
         lastMediaId = mediaId
+        lastSubtitleUrl = selectedSubtitleUrl
         PlayerHub.loadedUrl = streamUrl
         PlayerHub.loadedMediaId = mediaId
-        player.setMediaItem(MediaItem.fromUri(Uri.parse(streamUrl)))
+        val activeSub = subtitles.firstOrNull { it.url == selectedSubtitleUrl }
+        val mediaBuilder = MediaItem.Builder().setUri(Uri.parse(streamUrl))
+        val pathBersih = streamUrl.substringBefore('?').lowercase()
+        if (pathBersih.endsWith(".m3u8")) {
+            mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        if (activeSub != null) {
+            val subPath = activeSub.url.substringBefore('?').lowercase()
+            val subMime = when {
+                subPath.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
+                subPath.endsWith(".ass") || subPath.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+                else -> MimeTypes.TEXT_VTT
+            }
+            val subCfg = MediaItem.SubtitleConfiguration.Builder(Uri.parse(activeSub.url))
+                .setMimeType(subMime)
+                .setLanguage(activeSub.lang)
+                .setLabel(activeSub.label)
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_AUTOSELECT)
+                .build()
+            mediaBuilder.setSubtitleConfigurations(listOf(subCfg))
+        }
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, activeSub == null)
+            .build()
+        player.setMediaItem(mediaBuilder.build())
         player.setPlaybackSpeed(playbackSpeed)
         player.prepare()
         player.playWhenReady = true
@@ -589,7 +636,7 @@ fun KyoraVideoPlayer(
                 // header cadangan (Referer situs asli) sebelum menyerah ke layar error.
                 if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
                     !PlayerHub.headerPaksa &&
-                    PlayerHub.penyediaKurama()
+                    (PlayerHub.penyediaKurama() || PlayerHub.penyediaTsukuyomi())
                 ) {
                     PlayerHub.paksaHeaderCadangan()
                     playerError = null
@@ -1410,6 +1457,12 @@ fun KyoraVideoPlayer(
                 }
                 showSettings = false
             },
+            subtitles = subtitles,
+            selectedSubtitleUrl = selectedSubtitleUrl,
+            onSubtitle = { url ->
+                selectedSubtitleUrl = url
+                showSettings = false
+            },
             onDismiss = { showSettings = false },
         )
     }
@@ -2228,6 +2281,9 @@ private fun ResolusiSheet(
     streams: List<Stream>,
     currentStreamUrl: String,
     onQuality: (Stream) -> Unit,
+    subtitles: List<SubtitleTrack> = emptyList(),
+    selectedSubtitleUrl: String? = null,
+    onSubtitle: (String?) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val aksen = com.kyora.app.ui.theme.warnaAksen()
@@ -2327,6 +2383,43 @@ private fun ResolusiSheet(
                     ) {
                         if (terpilih) {
                             Icon(KyoraIcons.CheckCircle, "Dipilih", tint = aksen, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+            if (subtitles.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Subtitle", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                val opsiSub: List<Pair<String?, String>> =
+                    listOf(null to "Matikan") + subtitles.map { it.url to it.label }
+                opsiSub.forEach { (url, label) ->
+                    val terpilih = url == selectedSubtitleUrl
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (terpilih) aksen else Color.White.copy(alpha = 0.07f))
+                            .clickable { onSubtitle(url) }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            label,
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier
+                                .size(20.dp)
+                                .clip(CircleShapePlayer)
+                                .background(if (terpilih) Color.White else Color.White.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (terpilih) {
+                                Icon(KyoraIcons.CheckCircle, "Dipilih", tint = aksen, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
@@ -2456,6 +2549,43 @@ private fun KecepatanSheet(
                     ) {
                         if (terpilih) {
                             Icon(KyoraIcons.CheckCircle, "Dipilih", tint = aksen, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+            if (subtitles.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Subtitle", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                val opsiSub: List<Pair<String?, String>> =
+                    listOf(null to "Matikan") + subtitles.map { it.url to it.label }
+                opsiSub.forEach { (url, label) ->
+                    val terpilih = url == selectedSubtitleUrl
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (terpilih) aksen else Color.White.copy(alpha = 0.07f))
+                            .clickable { onSubtitle(url) }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            label,
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier
+                                .size(20.dp)
+                                .clip(CircleShapePlayer)
+                                .background(if (terpilih) Color.White else Color.White.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (terpilih) {
+                                Icon(KyoraIcons.CheckCircle, "Dipilih", tint = aksen, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }

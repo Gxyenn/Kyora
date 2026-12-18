@@ -821,12 +821,14 @@ class KyoraRepo(context: Context) {
 
     /** Sisa jeda (ms) sebelum [jenis] ("nama", "foto", "background") boleh diganti lagi; 0 = boleh. */
     fun sisaJedaGanti(jenis: String): Long {
+        if (AccountConfig.isOwner(currentUser?.email)) return 0L
         val terakhir = prefs.getLong(kunciJeda(jenis), 0L)
         if (terakhir <= 0L) return 0L
         return (terakhir + JEDA_GANTI_MS - System.currentTimeMillis()).coerceAtLeast(0L)
     }
 
     private fun catatGanti(jenis: String) {
+        if (AccountConfig.isOwner(currentUser?.email)) return
         prefs.edit().putLong(kunciJeda(jenis), System.currentTimeMillis()).apply()
     }
 

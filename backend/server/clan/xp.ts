@@ -16,7 +16,7 @@ import {
   wajibUuid,
 } from "./validation.ts";
 
-export const LEVEL_MAKS = 250;
+export const LEVEL_MAKS = 1000;
 
 /** Style badge baru terbuka setiap kelipatan 50 level. */
 export const LEVEL_PER_STYLE = 50;
@@ -60,8 +60,14 @@ export const GRUP_LEVEL: { badge_tier: string; label: string; from: number; to: 
   { badge_tier: "perisai", label: "TINGKAT PERISAI · LV 50-99", from: 50, to: 99 },
   { badge_tier: "bintang", label: "TINGKAT BINTANG · LV 100-149", from: 100, to: 149 },
   { badge_tier: "kristal", label: "TINGKAT KRISTAL · LV 150-199", from: 150, to: 199 },
-  { badge_tier: "mahkota", label: "TINGKAT MAHKOTA · LV 200-250", from: 200, to: 250 },
+  { badge_tier: "mahkota", label: "TINGKAT MAHKOTA · LV 200-1000", from: 200, to: 1000 },
 ];
+
+/** Kapasitas maksimal anggota clan mengikuti level (10 di Lv.1–4, +1 tiap 5 level hingga 210 di Lv.1000). */
+export function maxMembersUntukLevel(level: number): number {
+  const lv = Math.max(1, Math.min(Math.floor(level), LEVEL_MAKS));
+  return 10 + Math.floor(lv / 5);
+}
 
 /** Kuota wakil per level — sama dengan `kyora_clan_role_quota(p_level, 'vice')` = 1. */
 export function kuotaViceLevel(_level: number): number {
@@ -69,7 +75,7 @@ export function kuotaViceLevel(_level: number): number {
 }
 
 /** Daftar tingkat clan turunan dari kurva XP & ambang badge yang sama dengan SQL. */
-export function daftarLevelClan(currentLevel: number, maxMembers: number) {
+export function daftarLevelClan(currentLevel: number, _maxMembers: number) {
   const levelAktif = Math.max(1, Math.min(currentLevel, LEVEL_MAKS));
   const groups = GRUP_LEVEL.map((g) => {
     const levels = [];
@@ -85,7 +91,7 @@ export function daftarLevelClan(currentLevel: number, maxMembers: number) {
         badge_peringkat: badgePeringkat(l),
         min_xp: minXp,
         next_xp: nextXp,
-        max_members: Math.max(1, maxMembers),
+        max_members: maxMembersUntukLevel(l),
         max_vice: kuotaViceLevel(l),
         achieved: l <= levelAktif,
       });

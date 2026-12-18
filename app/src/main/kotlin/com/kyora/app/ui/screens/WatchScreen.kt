@@ -382,6 +382,7 @@ fun WatchScreen(
                                         streams = sv.streams,
                                         streamHeaders = sv.headers.ifEmpty { ep.streamHeaders },
                                         serverTerpilih = sv.nomor,
+                                        subtitles = sv.subtitles.ifEmpty { ep.subtitles },
                                     )
                                     // Posisi nyata dari pemutar (currentPosition hanya diperbarui tiap ~5 dtk).
                                     startPosition = maxOf(
@@ -399,20 +400,41 @@ fun WatchScreen(
                                     )
                                 }
                         }
+                        val serverAktifObj = ep.servers.firstOrNull { it.nomor == ep.serverTerpilih }
+                        val headerGabungan = if (uriLokal != null) {
+                            emptyMap()
+                        } else {
+                            // Gabungkan header server + stream.headers (stream.headers menang).
+                            LinkedHashMap<String, String>().apply {
+                                putAll(ep.streamHeaders)
+                                serverAktifObj?.headers?.let { putAll(it) }
+                                stream?.headers?.let { putAll(it) }
+                            }
+                        }
+                        val subtitlesAktif = if (uriLokal != null) {
+                            emptyList()
+                        } else {
+                            stream?.subtitles?.takeIf { it.isNotEmpty() }
+                                ?: serverAktifObj?.subtitles?.takeIf { it.isNotEmpty() }
+                                ?: ep.subtitles
+                        }
                         KyoraVideoPlayer(
                             servers = if (uriLokal != null) emptyList() else ep.servers,
                             serverTerpilih = ep.serverTerpilih,
                             onSelectServer = gantiServer,
-                            penyedia = ep.servers.firstOrNull { it.nomor == ep.serverTerpilih }?.penyedia.orEmpty(),
+                            penyedia = serverAktifObj?.penyedia.orEmpty(),
+                            subPenyedia = listOfNotNull(
+                                serverAktifObj?.nama,
+                                stream?.provider,
+                            ).joinToString(" "),
+                            subtitles = subtitlesAktif,
                             // Berkas lokal menang atas stream: kalau episodenya ada di perangkat,
                             // tidak ada permintaan jaringan sama sekali. Pemilih kualitas pun
                             // disembunyikan karena berkasnya sudah beresolusi pasti.
                             streamUrl = uriLokal ?: stream?.url.orEmpty(),
                             streams = if (uriLokal != null) emptyList() else ep.streams,
-                            // Header datang dari API (Referer/User-Agent server video), bukan
-                            // dari konstanta di aplikasi. Berkas lokal tidak butuh header apa pun.
-                            streamHeaders = if (uriLokal != null) emptyMap()
-                            else stream?.headers?.ifEmpty { ep.streamHeaders }.orEmpty(),
+                            // Header datang dari API (Referer/Origin/User-Agent server video).
+                            streamHeaders = headerGabungan,
                             onMuatUlangStream = { load(showSpinner = false) },
                             title = anime?.title ?: ep.animeTitle ?: "Kyora",
                             episodeLabel = "Ep ${ep.episode ?: "-"}",

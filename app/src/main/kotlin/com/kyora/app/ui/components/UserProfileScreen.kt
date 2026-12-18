@@ -309,10 +309,11 @@ private fun ProfilIsi(
                 levelRank = levelRankEfektif,
                 donorRank = donorRankEfektif,
                 giveawayRank = giveawayRankEfektif,
+                xp = xp,
             )
             if (profile.publicId.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                KyoraIdChip(profile.publicId, fontSize = 9f)
+                KyoraIdChip(profile.publicId, fontSize = 10.5f)
             }
             if (profile.createdAt > 0L) {
                 Spacer(Modifier.height(8.dp))
@@ -891,6 +892,7 @@ private fun RoleChips(
     levelRank: Int,
     donorRank: Int,
     giveawayRank: Int = 0,
+    xp: Long? = null,
 ) {
     val punyaLencanaClan = com.kyora.app.data.LencanaClanStore[userId] != null
     val punyaAdmin = isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank())
@@ -902,18 +904,28 @@ private fun RoleChips(
             tag = tag,
             devTagStyle = devTagStyle,
             adminTagStyle = adminTagStyle,
-            fontSize = 10f,
+            fontSize = 11.5f,
             denganMedali = false,
             userId = userId,
+            jarakAwal = 0.dp,
             levelRank = levelRank,
             donorRank = donorRank,
             giveawayRank = giveawayRank,
             rataTengah = true,
             tampilkanSemuaLencana = true,
+            lencanaTambahan = {
+                LevelChip(userId = userId, fontSize = 11.5f, xpOverride = xp)
+            },
         )
         return
     }
-    Chip("MEMBER", KyoraMutedForeground)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Chip("MEMBER", KyoraMutedForeground)
+        LevelChip(userId = userId, fontSize = 11.5f, xpOverride = xp)
+    }
 }
 
 @Composable
@@ -922,9 +934,9 @@ private fun Chip(text: String, color: Color) {
         Modifier
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.16f))
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+            .padding(horizontal = 11.dp, vertical = 4.dp),
     ) {
-        Text(text, color = color, fontSize = 9.sp, fontWeight = FontWeight.Black)
+        Text(text, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.Black)
     }
 }
 

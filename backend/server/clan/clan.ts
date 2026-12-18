@@ -384,7 +384,14 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
 
     const matchDisband = path.match(/^\/clan\/([^/]+)\/disband$/);
     if (matchDisband && method === "POST") {
-      return deps.fail(403, "Fitur bubarkan clan sudah ditiadakan.");
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchDisband[1], "ID clan");
+      const res = cekRpcOk(
+        await deps.rpcJson("kyora_clan_disband", { p_actor: me.sub, p_clan_id: clanId }),
+        "Gagal menghapus clan.",
+      );
+      return deps.ok({ clan_id: clanId, status: String(res.status ?? "disbanded") });
     }
 
     // Jika /clan/me atau /clan/:id dengan method tak dikenal

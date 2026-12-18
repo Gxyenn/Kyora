@@ -865,7 +865,7 @@ private fun BarisOrang(
             )
             com.kyora.app.ui.components.BarisBadge(
                 publicId = idPublik,
-                level = { com.kyora.app.ui.components.LevelChip(id, fontSize = 8f) },
+                level = { com.kyora.app.ui.components.LevelChip(id, fontSize = 10f) },
                 lencana = {
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pemilik,
@@ -874,7 +874,7 @@ private fun BarisOrang(
                     tag = label,
                     devTagStyle = devTagStyle,
                     adminTagStyle = adminTagStyle,
-                    fontSize = 7f,
+                    fontSize = 10f,
                     userId = id,
                     jarakAwal = 0.dp,
                 )

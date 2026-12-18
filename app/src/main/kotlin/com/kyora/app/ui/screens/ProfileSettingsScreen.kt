@@ -844,8 +844,11 @@ fun ProfileSettingsScreen(
                 KartuBagian(
                     KyoraIcons.Edit,
                     "Nama tampilan",
-                    if (sisaGantiNama > 0L) "Bisa diubah lagi dalam ${teksSisaProfil(sisaGantiNama)}."
-                    else "Sekali per 24 jam, maksimal $MAKS_NAMA karakter.",
+                    when {
+                        pemilik -> "Developer utama bebas jeda ganti, maksimal $MAKS_NAMA karakter."
+                        sisaGantiNama > 0L -> "Bisa diubah lagi dalam ${teksSisaProfil(sisaGantiNama)}."
+                        else -> "Sekali per 24 jam, maksimal $MAKS_NAMA karakter."
+                    },
                 ) {
                     Text(
                         "${namaBaru.length}/$MAKS_NAMA",

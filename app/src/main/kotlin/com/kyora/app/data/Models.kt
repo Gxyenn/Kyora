@@ -3,14 +3,28 @@ package com.kyora.app.data
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Satu track subtitle eksternal (mis. `.vtt` dari Tsukuyomi / Crystaldrift) beserta headernya. */
+data class SubtitleTrack(
+    val url: String,
+    val label: String,
+    val lang: String = "id",
+    val isDefault: Boolean = false,
+    /** Header HTTP khusus berkas `.vtt` ini (`Referer`, `Origin`, `User-Agent`). */
+    val headers: Map<String, String> = emptyMap(),
+)
+
 /** Kualitas stream tunggal dari endpoint `episode`. */
 data class Stream(
     val url: String,
     val quality: String,
     val type: String = "mp4",
     val resolution: String? = null,
-    /** Header HTTP khusus stream ini (mis. `Referer`/`User-Agent`) bila API mengirimnya. */
+    /** Header HTTP khusus stream ini (mis. `Referer`/`Origin`/`User-Agent`) bila API mengirimnya. */
     val headers: Map<String, String> = emptyMap(),
+    /** Sub-provider / host stream bila dikirim per stream (mis. Anikoto Vidstream, VidPlay, KickAssAnime, Icarus). */
+    val provider: String = "",
+    /** Subtitle khusus stream ini bila dikirim menempel di objek stream. */
+    val subtitles: List<SubtitleTrack> = emptyList(),
 )
 
 /** Satu jendela waktu (intro atau outro), dalam detik. */
@@ -67,6 +81,7 @@ data class VideoServer(
     val tersedia: Boolean,
     val streams: List<Stream> = emptyList(),
     val headers: Map<String, String> = emptyMap(),
+    val subtitles: List<SubtitleTrack> = emptyList(),
 )
 
 /** Item anime generik — dipakai di grid mana pun (recent, ongoing, popular, search, genre, ...). */
@@ -169,6 +184,8 @@ data class EpisodeDetail(
     val servers: List<VideoServer> = emptyList(),
     /** Nomor server yang sedang dipakai [streams]. */
     val serverTerpilih: Int = 1,
+    /** Daftar track subtitle (`.vtt`/`.srt`) untuk server aktif. */
+    val subtitles: List<SubtitleTrack> = emptyList(),
 )
 
 data class ScheduleDay(
@@ -338,18 +355,46 @@ internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
     recommendations = parseAnimeList(o.optJSONArray("recommendations")),
 )
 
+internal fun parseSubtitles(a: JSONArray?): List<SubtitleTrack> =
+    a?.jsonObjects()?.mapNotNull { s ->
+        val url = s.optString("url").ifBlank { s.optString("file") }.trim()
+        if (url.isBlank()) return@mapNotNull null
+        // Abaikan track thumbnails/sprites VTT yang bukan teks dialog.
+        val kind = s.optString("kind").lowercase()
+        if (kind == "thumbnails" || kind == "chapters") return@mapNotNull null
+        val langRaw = s.optStr("lang") ?: s.optStr("language") ?: s.optStr("srclang") ?: ""
+        val labelRaw = s.optStr("label") ?: s.optStr("title") ?: langRaw.ifBlank { "Subtitle" }
+        val langNorm = when {
+            langRaw.startsWith("id", true) || langRaw.contains("ind", true) || labelRaw.contains("indo", true) -> "id"
+            langRaw.startsWith("en", true) || labelRaw.contains("eng", true) -> "en"
+            langRaw.isNotBlank() -> langRaw.lowercase()
+            else -> "und"
+        }
+        SubtitleTrack(
+            url = url,
+            label = labelRaw,
+            lang = langNorm,
+            isDefault = s.optBoolean("default", false) || s.optBoolean("is_default", false),
+            headers = parseHeaders(s.optJSONObject("headers")),
+        )
+    }?.distinctBy { it.url } ?: emptyList()
+
 internal fun parseStreams(a: JSONArray?): List<Stream> =
     a?.jsonObjects()?.mapNotNull {
-        val url = it.optString("url")
+        val url = it.optString("url").trim()
         if (url.isBlank()) null
         else Stream(
             url = url,
-            quality = it.optStr("quality") ?: it.optStr("size") ?: "Auto",
-            type = it.optStr("type") ?: "mp4",
+            quality = it.optStr("quality") ?: it.optStr("size") ?: if (url.contains(".m3u8", true)) "Auto (HLS)" else "Auto",
+            type = it.optStr("type") ?: if (url.contains(".m3u8", true)) "hls" else "mp4",
             resolution = it.optStr("resolution"),
             headers = parseHeaders(it.optJSONObject("headers")),
+            provider = it.optStr("provider") ?: it.optStr("server") ?: it.optStr("host") ?: "",
+            subtitles = parseSubtitles(
+                it.optJSONArray("subtitles") ?: it.optJSONArray("tracks") ?: it.optJSONArray("captions"),
+            ),
         )
-    }?.distinctBy { it.quality } ?: emptyList()
+    }?.distinctBy { "${it.quality}|${it.url}" } ?: emptyList()
 
 /** `stream_headers` — peta header HTTP yang diminta API (Referer/User-Agent). */
 internal fun parseHeaders(o: JSONObject?): Map<String, String> {
@@ -384,14 +429,22 @@ internal fun parseEpisodeDetail(o: JSONObject, serverPilihan: Int? = null): Epis
     val epObj = o.optJSONObject("episode")
     val animeObj = o.optJSONObject("anime")
 
+    val topSubtitles = parseSubtitles(
+        o.optJSONArray("subtitles") ?: o.optJSONArray("tracks") ?: o.optJSONArray("captions"),
+    )
+
     val servers = o.optJSONArray("servers")?.jsonObjects()?.mapIndexed { i, sv ->
+        val svSubs = parseSubtitles(
+            sv.optJSONArray("subtitles") ?: sv.optJSONArray("tracks") ?: sv.optJSONArray("captions"),
+        )
         VideoServer(
             nomor = sv.optInt("server", i + 1),
             nama = sv.optStr("name") ?: "Server ${i + 1}",
-            penyedia = sv.optStr("provider") ?: "",
+            penyedia = sv.optStr("provider") ?: sv.optStr("name") ?: "",
             tersedia = sv.optBoolean("available", true),
             streams = parseStreams(sv.optJSONArray("streams")),
             headers = parseHeaders(sv.optJSONObject("headers")),
+            subtitles = svSubs.ifEmpty { topSubtitles },
         )
     }.orEmpty()
 
@@ -401,12 +454,16 @@ internal fun parseEpisodeDetail(o: JSONObject, serverPilihan: Int? = null): Epis
 
     val judulEpisode = o.optString("title")
     val judulAnime = animeObj?.optStr("title")?.takeIf { it != judulEpisode }
+    val streamList = dipakai?.streams ?: parseStreams(o.optJSONArray("streams"))
+    val subsAktif = dipakai?.subtitles?.ifEmpty { null }
+        ?: streamList.firstOrNull { it.subtitles.isNotEmpty() }?.subtitles
+        ?: topSubtitles
     return EpisodeDetail(
         title = judulEpisode,
         episode = epObj?.optStr("number") ?: o.optStr("episode"),
         animeSlug = animeObj?.optStr("slug"),
         animeTitle = judulAnime,
-        streams = dipakai?.streams ?: parseStreams(o.optJSONArray("streams")),
+        streams = streamList,
         downloads = parseDownloadsDatar(o.optJSONArray("downloads"))
             .ifEmpty { parseDownloads(o.optJSONArray("download_qualities")) },
         nav = navObj?.let { Nav(it.optStr("prev_episode"), it.optStr("next_episode")) },
@@ -414,6 +471,7 @@ internal fun parseEpisodeDetail(o: JSONObject, serverPilihan: Int? = null): Epis
             ?: parseHeaders(o.optJSONObject("stream_headers")),
         servers = servers,
         serverTerpilih = dipakai?.nomor ?: 1,
+        subtitles = subsAktif,
     )
 }
 
