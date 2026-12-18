@@ -359,28 +359,39 @@ fun LencanaPeran(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (peranTampil || tagTampil || lencanaClan != null || lencanaTambahan != null) {
-            Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = susunanBaris,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 if (peranTampil || tagTampil) {
                     if (peranTampil && denganMedali) {
-                        if (developer) DevBadge(size = (ukuran + 3f).dp, gaya = devTagStyle)
-                        else AdminBadge(size = (ukuran + 3f).dp)
+                        Box(Modifier.align(Alignment.CenterVertically)) {
+                            if (developer) DevBadge(size = (ukuran + 3f).dp, gaya = devTagStyle)
+                            else AdminBadge(size = (ukuran + 3f).dp)
+                        }
                     }
                     val gaya = when {
                         developer -> devTagStyle.ifBlank { "amber.kapsul.none" }
                         admin -> adminTagStyle.ifBlank { "azure.kapsul.none" }
                         else -> "slate.kapsul.none"
                     }
-                    TagDevBanner(
-                        style = gayaTagDev(gaya),
-                        teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
-                        fontSize = ukuran,
-                        tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
-                    )
+                    Box(Modifier.align(Alignment.CenterVertically)) {
+                        TagDevBanner(
+                            style = gayaTagDev(gaya),
+                            teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
+                            fontSize = ukuran,
+                            tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
+                        )
+                    }
                 }
                 if (lencanaClan != null) {
-                    com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = ukuran)
+                    Box(Modifier.align(Alignment.CenterVertically)) {
+                        com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = ukuran)
+                    }
                 }
-                lencanaTambahan?.invoke()
+                if (lencanaTambahan != null) {
+                    Box(Modifier.align(Alignment.CenterVertically)) { lencanaTambahan.invoke() }
+                }
             }
         }
         if (tagPeringkatSemua.isNotEmpty()) {
@@ -482,8 +493,9 @@ fun BarisBadge(
         if (publicId.isNotBlank()) {
             Box(Modifier.align(Alignment.CenterVertically)) { KyoraIdChip(publicId, fontSize = 9f) }
         }
-        Box(Modifier.align(Alignment.CenterVertically)) { level() }
+        // Urutan seragam di semua layar: lencana (tag peran + clan) dulu, baru level.
         Box(Modifier.align(Alignment.CenterVertically)) { lencana() }
+        Box(Modifier.align(Alignment.CenterVertically)) { level() }
     }
 }
 
@@ -526,9 +538,6 @@ fun UserNameWithRole(
         if (publicId.isNotBlank()) {
             KyoraIdChip(publicId, fontSize = (fontSize * 0.62f).coerceAtLeast(9f))
         }
-        if (userId.isNotBlank()) {
-            LevelChip(userId, fontSize = (fontSize * 0.74f).coerceAtLeast(10f))
-        }
         LencanaPeran(
             isOwner = isOwner,
             role = role,
@@ -541,6 +550,10 @@ fun UserNameWithRole(
             levelRank = levelRank,
             donorRank = donorRank,
             giveawayRank = giveawayRank,
+            // Level selalu setelah badge clan.
+            lencanaTambahan = if (userId.isNotBlank()) {
+                { LevelChip(userId, fontSize = (fontSize * 0.74f).coerceAtLeast(10f)) }
+            } else null,
         )
     }
 }

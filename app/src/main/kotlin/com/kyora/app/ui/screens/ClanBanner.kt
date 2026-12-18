@@ -977,7 +977,7 @@ fun LencanaClanBadge(
  */
 @Composable
 fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 10.5f) {
-    val tinggi = (fontSize * 2.55f).coerceIn(26f, 42f).dp
+    val tinggi = (fontSize * 2.85f).coerceIn(30f, 46f).dp
     LencanaClanBadge(
         tag = lencana.tag,
         tier = lencana.tier.ifBlank { "bulat" },

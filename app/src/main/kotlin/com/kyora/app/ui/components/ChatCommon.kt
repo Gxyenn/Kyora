@@ -624,23 +624,27 @@ fun ChatBubble(
                                         KyoraIdChip(authorPublicId, fontSize = 12f)
                                     }
                                 }
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    LencanaPeran(
-                                        isOwner = authorIsOwner,
-                                        role = authorRole,
-                                        tag = authorTag,
-                                        devTagStyle = authorDevTagStyle,
-                                        adminTagStyle = authorAdminTagStyle,
-                                        userId = authorId,
-                                        fontSize = 11.5f,
-                                        jarakAwal = 0.dp,
-                                    )
-                                    lencanaTambahan?.invoke()
-                                    LevelChip(authorId, fontSize = 11.5f)
-                                }
+                                val tambahanLuar = lencanaTambahan
+                                LencanaPeran(
+                                    isOwner = authorIsOwner,
+                                    role = authorRole,
+                                    tag = authorTag,
+                                    devTagStyle = authorDevTagStyle,
+                                    adminTagStyle = authorAdminTagStyle,
+                                    userId = authorId,
+                                    fontSize = 12.5f,
+                                    jarakAwal = 0.dp,
+                                    // Urutan: tag peran → clan → (lencana tambahan, mis. Leader) → level.
+                                    lencanaTambahan = {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            tambahanLuar?.invoke()
+                                            LevelChip(authorId, fontSize = 12.5f)
+                                        }
+                                    },
+                                )
                             }
                         }
 
