@@ -698,7 +698,7 @@ private fun BarisMenu(tile: BentoTile) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .height(68.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(com.kyora.app.ui.theme.PanelIsi)
             .kyoraClickable(onClick = tile.onClick)
@@ -723,7 +723,7 @@ private fun BarisMenu(tile: BentoTile) {
                 color = KyoraMutedForeground,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

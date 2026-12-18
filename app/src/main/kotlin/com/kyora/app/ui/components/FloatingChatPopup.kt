@@ -186,11 +186,11 @@ fun FloatingChatPopupOverlay(
 
         // Jendela dibuat sangat ringkas: ±44% tinggi layar (maks. 330dp) dan lebar maks. 252dp,
         // serta tidak melewati ruang yang tersisa di atas bilah bawah.
-        val tinggiJendela = (maxHeight * 0.44f)
-            .coerceAtMost(330.dp)
+        val tinggiJendela = (maxHeight * 0.62f)
+            .coerceAtMost(460.dp)
             .coerceAtMost(maxHeight - bottomClearance - 48.dp)
             .coerceAtLeast(220.dp)
-        val lebarJendela = (maxWidth - 24.dp).coerceAtMost(252.dp)
+        val lebarJendela = (maxWidth - 24.dp).coerceAtMost(340.dp)
 
         // Batas seret jendela: tetap di dalam layar (jangkar jendela = kanan-bawah).
         val minJendelaX = (-(maxW - with(density) { lebarJendela.toPx() } - with(density) { 24.dp.toPx() })).coerceAtMost(0f)
@@ -534,8 +534,8 @@ private fun PopupChatHost(
     }
 }
 
-/** Skala isi popup: 0.8 = seluruh UI chat di dalam popup tampil 80% dari ukuran normalnya. */
-private const val SKALA_UI_POPUP = 0.8f
+/** Skala isi popup: 1 = UI chat di popup berukuran SAMA dengan layar chat penuh (tidak diperkecil). */
+private const val SKALA_UI_POPUP = 1f
 
 /** Lama ikon dibiarkan tampil tanpa disentuh sebelum menyembunyikan diri (ms). */
 private const val JEDA_IKON_OTOMATIS_MS = 8_000L

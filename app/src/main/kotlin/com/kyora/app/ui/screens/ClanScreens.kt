@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -902,13 +904,13 @@ internal fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardS
                         amtText = baru.toString()
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(50L, 100L, 500L).forEach { tambah ->
-                        TombolKecil("+${formatRupiah(tambah)}", KyoraPrimary.copy(alpha = 0.2f), KyoraPrimary) {
+                        TombolKecil("+${formatRupiah(tambah)}", KyoraPrimary.copy(alpha = 0.2f), KyoraPrimary, Modifier.weight(1f)) {
                             amtText = (amt + tambah).toString()
                         }
                     }
-                    TombolKecil("Reset", KyoraSecondary, KyoraForeground) { amtText = "1" }
+                    TombolKecil("Reset", KyoraSecondary, KyoraForeground, Modifier.weight(1f)) { amtText = "1" }
                 }
                 Text(
                     if (amt > 0L) "Tanpa batas donasi · +${formatRupiah(amt * 10L)} EXP clan (1 Kyrstal = 10 XP)."
@@ -986,13 +988,16 @@ private fun TombolMenu(label: String, ikon: ImageVector, warna: Color, modifier:
 
 @Composable
 internal fun TombolKecil(label: String, latar: Color = ClanUnguPenuh, teks: Color = Color.White, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // Satu baris saja: teks tidak boleh patah per huruf ("R-e-s-e-t") saat ruangnya sempit.
     Text(
         label,
         color = teks,
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
-        modifier = modifier.clip(RoundedCornerShape(50)).background(latar).kyoraClickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 11.dp),
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(latar).kyoraClickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).wrapContentHeight(Alignment.CenterVertically),
     )
 }
 
