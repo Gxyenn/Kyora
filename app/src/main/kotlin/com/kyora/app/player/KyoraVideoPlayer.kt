@@ -2553,43 +2553,6 @@ private fun KecepatanSheet(
                     }
                 }
             }
-            if (subtitles.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text("Subtitle", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                val opsiSub: List<Pair<String?, String>> =
-                    listOf(null to "Matikan") + subtitles.map { it.url to it.label }
-                opsiSub.forEach { (url, label) ->
-                    val terpilih = url == selectedSubtitleUrl
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (terpilih) aksen else Color.White.copy(alpha = 0.07f))
-                            .clickable { onSubtitle(url) }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            label,
-                            color = Color.White,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
-                            Modifier
-                                .size(20.dp)
-                                .clip(CircleShapePlayer)
-                                .background(if (terpilih) Color.White else Color.White.copy(alpha = 0.10f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (terpilih) {
-                                Icon(KyoraIcons.CheckCircle, "Dipilih", tint = aksen, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
