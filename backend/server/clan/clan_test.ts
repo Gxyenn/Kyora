@@ -240,8 +240,9 @@ Deno.test("Fase 1: batalkan permintaan dan transfer leader mengirim push", async
     rpcFn: (name) => { rpcName = name; return Promise.resolve({ ok: true, status: "cancelled" }); },
   })));
   assert(r !== null);
-  assertEquals(r.status, 200);
-  assertEquals(rpcName, "kyora_clan_cancel_request");
+  // Permintaan bergabung sudah ditiadakan: rute lama menjawab 410 dan tidak memanggil RPC.
+  assertEquals(r.status, 410);
+  assertEquals(rpcName, "");
 
   let pushKe = "";
   const deps = buatDeps({
@@ -264,8 +265,8 @@ Deno.test("Fase 1: detail clan mengembalikan join_policy dan status permintaan",
       if (p.startsWith("clans?")) {
         return Promise.resolve([{
           id: "00000000-0000-0000-0000-000000000001", name: "Nebula", tag: "NEB",
-          description: "Deskripsi", logo_url: "", banner_url: "", membership_type: "approval",
-          join_policy: "approval", max_members: 30, min_level: 1, status: "active",
+          description: "Deskripsi", logo_url: "", banner_url: "", membership_type: "invite_only",
+          join_policy: "invite", max_members: 30, min_level: 1, status: "active",
           created_at: "2026-12-16T00:00:00Z", updated_at: "2026-12-16T00:00:00Z",
         }]);
       }
@@ -276,7 +277,7 @@ Deno.test("Fase 1: detail clan mengembalikan join_policy dan status permintaan",
   assert(r !== null);
   assertEquals(r.status, 200);
   const json = await r.json();
-  assertEquals(json.data.clan.join_policy, "approval");
+  assertEquals(json.data.clan.join_policy, "invite");
   assertEquals(json.data.clan.description, "Deskripsi");
   assertEquals(json.data.viewer.pending_request_id, "req-1");
 });

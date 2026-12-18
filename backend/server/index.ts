@@ -261,6 +261,30 @@ function proxyAvatar(url: string | null | undefined): string {
   return `${BASE_FUNGSI}/img?u=${base64urlEncode(u)}`;
 }
 
+
+/**
+ * Balasan Clan membawa avatar/logo/banner apa adanya dari database. Media milik sendiri tersimpan
+ * sebagai path `/media/<id>` (agar domain bisa berganti) sehingga harus dijadikan absolut seperti
+ * rute lain — kalau tidak, pemuat gambar di aplikasi tidak bisa memuatnya (foto kosong).
+ */
+function absolutkanMediaClan(data: unknown): unknown {
+  const kunciAvatar = /(^|_)avatar(_url)?$/;
+  const kunciGambar = /(^|_)(logo|banner|cover)(_url)?$/;
+  const jalan = (v: unknown, k = ""): unknown => {
+    if (typeof v === "string") {
+      if (kunciAvatar.test(k)) return proxyAvatar(v);
+      if (kunciGambar.test(k) && v.startsWith("/media/")) return proxyAvatar(v);
+      return v;
+    }
+    if (Array.isArray(v)) return v.map((x) => jalan(x, k));
+    if (v && typeof v === "object") {
+      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([kk, vv]) => [kk, jalan(vv, kk)]));
+    }
+    return v;
+  };
+  return jalan(data);
+}
+
 /** Kebalikan [proxyAvatar]: ambil URL asli bila yang datang adalah tautan proksi. */
 function unproxyAvatar(url: string | null | undefined): string {
   const u = String(url ?? "").trim();
@@ -5335,7 +5359,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       path,
       method,
       q,
-      deps: { ok, fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); } },
+      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); } },
     });
     if (balasanClan) return balasanClan;
 

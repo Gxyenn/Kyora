@@ -371,11 +371,8 @@ internal fun ClanSettingsTab(
     var desc by remember(clan.id) { mutableStateOf(clan.description) }
     var memType by remember(clan.id) { mutableStateOf(clan.membershipType) }
     var minLevel by remember(clan.id) { mutableStateOf(clan.minLevel.toString()) }
-    var cooldown by remember(settings) { mutableStateOf((settings?.inviteCooldownSeconds ?: 30).toString()) }
     var maxInv by remember(settings) { mutableStateOf((settings?.maxActiveInvites ?: 20).toString()) }
     var inviteUserId by remember { mutableStateOf("") }
-    var requests by remember { mutableStateOf<List<ClanJoinRequestItem>>(emptyList()) }
-    var reqLoading by remember { mutableStateOf(canReview) }
     var unggahBanner by remember { mutableStateOf(false) }
     var mengunggah by remember { mutableStateOf(false) }
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -394,14 +391,6 @@ internal fun ClanSettingsTab(
                 }
                 .onFailure { Toast.makeText(ctx, it.message ?: "Unggahan gagal", Toast.LENGTH_LONG).show() }
             mengunggah = false
-        }
-    }
-
-    LaunchedEffect(clan.id, canReview) {
-        if (canReview) {
-            reqLoading = true
-            api.getRequests(clan.id).onSuccess { requests = it }
-            reqLoading = false
         }
     }
 
@@ -433,11 +422,11 @@ internal fun ClanSettingsTab(
                             }
                             .padding(vertical = 10.dp),
                     )
-                    Text("Ganti nama/tag clan lewat menu Kelola Clan > Ganti Nama & Tag (biaya dari kas + cooldown 30 hari).", color = KyoraMutedForeground, fontSize = 11.sp)
+                    Text("Ganti nama/tag clan lewat menu Kelola Clan > Ganti Nama & Tag (ganti nama butuh 10.000 Kyrstal di kas clan, cooldown 30 hari).", color = KyoraMutedForeground, fontSize = 11.sp)
                     OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("public" to "Publik", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
+                        listOf("public" to "Publik", "invite_only" to "Undangan").forEach { (k, l) ->
                             val sel = memType == k
                             Text(
                                 l,
@@ -481,10 +470,9 @@ internal fun ClanSettingsTab(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(ClanKaca).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Pengaturan Undangan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Batas Undangan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = cooldown, onValueChange = { cooldown = it.filter(Char::isDigit) }, label = { Text("Cooldown (dtk)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = maxInv, onValueChange = { maxInv = it.filter(Char::isDigit) }, label = { Text("Maks Aktif") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = maxInv, onValueChange = { maxInv = it.filter(Char::isDigit) }, label = { Text("Maks undangan aktif") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.weight(1f))
                     }
                     Text(
                         "Simpan Pengaturan",
@@ -498,7 +486,7 @@ internal fun ClanSettingsTab(
                             .background(ClanUnguPenuh)
                             .kyoraClickable {
                                 scope.launch {
-                                    api.updateSettings(clan.id, cooldown.toIntOrNull() ?: 30, maxInv.toIntOrNull() ?: 20)
+                                    api.updateSettings(clan.id, 0, maxInv.toIntOrNull() ?: 20)
                                         .onSuccess { Toast.makeText(ctx, "Pengaturan disimpan", Toast.LENGTH_SHORT).show(); onUpdated() }
                                         .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                                 }
@@ -517,59 +505,6 @@ internal fun ClanSettingsTab(
                 ) {
                     Text("Undang Anggota", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text("Buka menu Kelola Clan di Beranda untuk mengundang teman dari daftar teman Kyora.", color = KyoraMutedForeground, fontSize = 12.sp)
-                }
-            }
-        }
-
-        if (canReview) {
-            item {
-                Text("Permintaan Bergabung (${requests.size})", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-            if (reqLoading) {
-                item { ClanSkeletonList(2) }
-            } else if (requests.isEmpty()) {
-                item {
-                    Text("Tidak ada permintaan bergabung yang menunggu.", color = KyoraMutedForeground, fontSize = 12.5.sp)
-                }
-            } else {
-                items(requests, key = { it.id }) { r ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        UserAvatar(name = r.name, avatarUrl = r.avatarUrl, size = 34.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(r.name, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            if (r.message.isNotBlank()) Text(r.message, color = KyoraMutedForeground, fontSize = 11.5.sp)
-                        }
-                        Text(
-                            "Terima",
-                            color = KyoraSuccess,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.kyoraClickable {
-                                scope.launch {
-                                    api.decideRequest(clan.id, r.id, true)
-                                        .onSuccess { requests = requests.filterNot { it.id == r.id }; onUpdated() }
-                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
-                                }
-                            }.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                        Text(
-                            "Tolak",
-                            color = KyoraDestructive,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.kyoraClickable {
-                                scope.launch {
-                                    api.decideRequest(clan.id, r.id, false)
-                                        .onSuccess { requests = requests.filterNot { it.id == r.id } }
-                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
-                                }
-                            }.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
                 }
             }
         }

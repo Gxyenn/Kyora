@@ -20,6 +20,15 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
   const { req, path, method, q, deps } = k;
 
   try {
+    // Permintaan bergabung sudah ditiadakan: clan hanya Terbuka atau Undangan (tanpa persetujuan).
+    if (
+      /^\/clan\/requests\/[^/]+\/cancel$/.test(path) ||
+      /^\/clan\/[^/]+\/request$/.test(path) ||
+      /^\/clan\/[^/]+\/requests(\/[^/]+\/decide)?$/.test(path)
+    ) {
+      return deps.fail(410, "Permintaan bergabung sudah ditiadakan. Gabung langsung bila clan terbuka, atau minta diundang.");
+    }
+
     // GET /clan/invite-candidates — teman yang belum punya clan untuk diundang
     if (path === "/clan/invite-candidates" && method === "GET") {
       const me = await deps.identify(req);

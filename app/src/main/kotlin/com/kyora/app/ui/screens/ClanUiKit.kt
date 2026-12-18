@@ -136,7 +136,6 @@ internal fun HeroClanCard(
     val aksen = warnaIdentitasClan(clan)
     val emblemAktif = emblemIdentitasClan(clan, badgeTier.ifBlank { tierDariLevel(level) })
     val policyLabel = when (clan.joinPolicy) {
-        "approval" -> "Persetujuan"
         "invite" -> "Undangan"
         else -> "Terbuka"
     }

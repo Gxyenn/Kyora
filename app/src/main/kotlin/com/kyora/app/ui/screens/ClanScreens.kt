@@ -466,14 +466,6 @@ private fun ClanBerandaTab(
                             }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal bergabung", Toast.LENGTH_LONG).show() }
                         }
                     },
-                    onRequest = {
-                        scope.launch {
-                            api.requestJoin(c.id).onSuccess {
-                                Toast.makeText(ctx, "Permintaan bergabung ke ${c.name} terkirim!", Toast.LENGTH_SHORT).show()
-                                reload++
-                            }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal mengirim permintaan", Toast.LENGTH_LONG).show() }
-                        }
-                    },
                 )
             }
         }
@@ -518,12 +510,10 @@ private fun KartuClanBrowse(
     milikku: Boolean,
     onClick: () -> Unit,
     onJoin: () -> Unit,
-    onRequest: () -> Unit,
 ) {
     val penuh = clan.memberCount >= clan.maxMembers
     val badge = when {
         penuh -> "Penuh" to KyoraDestructive
-        clan.joinPolicy == "approval" -> "Persetujuan" to KyoraGold
         clan.joinPolicy == "invite" -> "Undangan" to KyoraPrimary
         else -> "Terbuka" to KyoraSuccess
     }
@@ -598,7 +588,6 @@ private fun KartuClanBrowse(
                     when {
                         milikku || penuh -> onClick()
                         clan.joinPolicy == "open" -> onJoin()
-                        clan.joinPolicy == "approval" -> onRequest()
                         else -> onClick()
                     }
                 }
@@ -733,11 +722,6 @@ internal fun ClanDetailView(
                     } else when {
                         d == null -> Unit
                         d.isMember -> TombolPilLebar("Kamu anggota clan ini", ClanIcons.ClanCrestActive, aktif = false) { }
-                        d.pendingRequestId != null -> {
-                            TombolPilLebar("Menunggu persetujuan (batalkan)", ClanIcons.JoinGate) {
-                                aksi("Permintaan dibatalkan") { api.cancelJoinRequest(d.pendingRequestId) }
-                            }
-                        }
                         d.pendingInviteId != null -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(Modifier.weight(1f)) {
@@ -756,10 +740,7 @@ internal fun ClanDetailView(
                         p.clan.joinPolicy == "open" -> TombolPilLebar("Gabung Clan", ClanIcons.JoinGate) {
                             aksi("Berhasil bergabung") { api.joinClan(clanId) }
                         }
-                        p.clan.joinPolicy == "approval" -> TombolPilLebar("Minta gabung", ClanIcons.JoinGate) {
-                            aksi("Permintaan bergabung dikirim") { api.requestJoin(clanId) }
-                        }
-                        else -> TombolPilLebar("Clan undangan — minta diundang", ClanIcons.InviteLock, aktif = false) { }
+                        else -> TombolPilLebar("Clan undangan — tunggu diundang", ClanIcons.InviteLock, aktif = false) { }
                     }
                     if (!isMyClan && myData.clan == null && penuh) {
                         BannerInfoClan("Clan ini sudah penuh.")
@@ -1097,7 +1078,7 @@ private fun CreateClanDialog(
                 )
                 OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("public" to "Terbuka", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
+                    listOf("public" to "Terbuka", "invite_only" to "Undangan").forEach { (k, l) ->
                         ChipPilih(l, type == k) { type = k }
                     }
                 }

@@ -25,7 +25,7 @@ const KATA_TERLARANG = [
   "bokep",
 ];
 
-export const TIPE_KEANGGOTAAN = ["public", "approval", "invite_only"] as const;
+export const TIPE_KEANGGOTAAN = ["public", "invite_only"] as const;
 export type TipeKeanggotaan = (typeof TIPE_KEANGGOTAAN)[number];
 
 export const enc = (v: string) => encodeURIComponent(v);
@@ -105,7 +105,7 @@ export function validasiUrlMedia(raw: unknown, label = "URL media"): string {
 export function validasiTipeKeanggotaan(raw: unknown): TipeKeanggotaan {
   const s = String(raw ?? "").trim();
   if (!TIPE_KEANGGOTAAN.includes(s as TipeKeanggotaan)) {
-    throw tidakValid("Tipe keanggotaan harus public, approval, atau invite_only.");
+    throw tidakValid("Tipe keanggotaan harus public atau invite_only.");
   }
   return s as TipeKeanggotaan;
 }
