@@ -135,6 +135,68 @@ internal fun levelStyleBerikutnyaClan(level: Int): Int? {
     return if (i >= URUTAN_TIER_CLAN.lastIndex) null else levelAwalTingkatClan(i + 1)
 }
 
+/**
+ * Gerigi (cogwheel) melingkari medali. Semakin tinggi style & peringkat: gigi lebih banyak dan lebih
+ * dalam, bahan berganti (baja → perak → ungu kristal → emas → emas-mawar), dan peringkat IV–V
+ * mendapat lapis gerigi kedua yang berputar berlawanan.
+ */
+private fun DrawScope.gambarGerigiMedali(
+    pusat: Offset,
+    rDasar: Float,
+    gigi: Int,
+    indeks: Int,
+    peringkat: Int,
+    rotasiDerajat: Float,
+    warnaAksen: Color,
+) {
+    fun jalurGerigi(rAkar: Float, rUjung: Float, n: Int, offsetRad: Float): Path {
+        val langkah = (2f * PI.toFloat()) / n
+        val lebarGigi = langkah * 0.34f
+        val lebarUjung = lebarGigi * 0.62f
+        return Path().apply {
+            for (i in 0 until n) {
+                val a = offsetRad + i * langkah
+                val a1 = a - lebarGigi
+                val a2 = a - lebarUjung
+                val a3 = a + lebarUjung
+                val a4 = a + lebarGigi
+                val p1 = Offset(pusat.x + cos(a1) * rAkar, pusat.y + sin(a1) * rAkar)
+                val p2 = Offset(pusat.x + cos(a2) * rUjung, pusat.y + sin(a2) * rUjung)
+                val p3 = Offset(pusat.x + cos(a3) * rUjung, pusat.y + sin(a3) * rUjung)
+                val p4 = Offset(pusat.x + cos(a4) * rAkar, pusat.y + sin(a4) * rAkar)
+                if (i == 0) moveTo(p1.x, p1.y) else lineTo(p1.x, p1.y)
+                lineTo(p2.x, p2.y)
+                lineTo(p3.x, p3.y)
+                lineTo(p4.x, p4.y)
+            }
+            close()
+        }
+    }
+
+    val kedalaman = 0.09f + 0.012f * indeks + 0.006f * (peringkat - 1)
+    val rAkar = rDasar * 1.03f
+    val rUjung = rDasar * (1.03f + kedalaman)
+    val bahan = when (indeks) {
+        0 -> listOf(Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFFCBD5E1))
+        1 -> listOf(Color(0xFFE2E8F0), Color(0xFF7DD3FC), Color(0xFF94A3B8))
+        2 -> listOf(Color(0xFFC4B5FD), Color(0xFF7052E8), Color(0xFFE9D5FF))
+        3 -> listOf(Color(0xFFFFE07D), Color(0xFFF5B301), Color(0xFFB4690E))
+        else -> listOf(Color(0xFFFFE07D), Color(0xFFF43F5E), Color(0xFFFFB4C0), Color(0xFFF5B301))
+    }
+    rotate(rotasiDerajat, pivot = pusat) {
+        val jalur = jalurGerigi(rAkar, rUjung, gigi, 0f)
+        drawPath(jalur, Brush.sweepGradient(bahan, center = pusat))
+        drawPath(jalur, Color.White.copy(alpha = 0.55f), style = Stroke(width = (rDasar * 0.04f).coerceAtLeast(0.6f), join = StrokeJoin.Round))
+    }
+    // Lapis kedua (peringkat IV–V): gerigi kecil berlawanan arah di sisi dalam cincin.
+    if (peringkat >= 4) {
+        rotate(-rotasiDerajat * 1.6f + 180f / gigi, pivot = pusat) {
+            val jalur2 = jalurGerigi(rDasar * 0.98f, rDasar * (0.98f + kedalaman * 0.55f), gigi, 0f)
+            drawPath(jalur2, warnaAksen.copy(alpha = 0.85f))
+        }
+    }
+}
+
 private fun campurWarnaBadge(a: Color, b: Color, t: Float): Color = Color(
     red = (a.red + (b.red - a.red) * t).coerceIn(0f, 1f),
     green = (a.green + (b.green - a.green) * t).coerceIn(0f, 1f),
@@ -537,6 +599,8 @@ fun LencanaClanBadge(
     emblem: String = "",
     tinggi: Dp = 24.dp,
     modifier: Modifier = Modifier,
+    /** Level clan: menentukan jumlah & kemewahan gerigi di sekeliling medali. 0 = pakai awal tier. */
+    level: Int = 0,
 ) {
     val teksTag = tag.trim().uppercase().ifBlank { "CLAN" }.take(6)
     val tingkat = when (tier.lowercase()) {
@@ -546,6 +610,11 @@ fun LencanaClanBadge(
         "perisai" -> 1
         else -> 0
     }
+    // Gerigi medali: makin tinggi level, makin banyak gigi, makin dalam, makin mewah materialnya.
+    val levelGerigi = if (level > 0) level else levelAwalTingkatClan(tingkat)
+    val indeksGerigi = indeksTingkatClan(levelGerigi)
+    val peringkatGerigi = peringkatBadgeClan(levelGerigi)
+    val jumlahGigi = 8 + indeksGerigi * 2 + (peringkatGerigi - 1)
     val warnaFallbackTier = when (tingkat) {
         4 -> Color(0xFFF43F5E)
         3 -> Color(0xFFF59E0B)
@@ -795,6 +864,16 @@ fun LencanaClanBadge(
 
             // 4) Lingkaran Medali di depan sisi kiri pita (menciptakan potongan lengkung yang mulus).
             drawCircle(Color(0xAA07060E), radius = medaliR * 1.06f, center = Offset(cx, cy))
+            // Gerigi di sekeliling medali (di belakang cincin) — berputar pelan di tier Bintang ke atas.
+            gambarGerigiMedali(
+                pusat = Offset(cx, cy),
+                rDasar = medaliR,
+                gigi = jumlahGigi,
+                indeks = indeksGerigi,
+                peringkat = peringkatGerigi,
+                rotasiDerajat = if (tingkat >= 2) -faseAnim * 360f / 3f else 0f,
+                warnaAksen = warnaTerang,
+            )
             val cincinBrush = when {
                 adalahImortal -> Brush.sweepGradient(
                     listOf(Color(0xFF7DF9FF), Color(0xFFB06BFF), emasTerang, Color(0xFFFF4D6D), Color(0xFF7DF9FF)),
@@ -960,6 +1039,7 @@ internal fun BannerClanProfil(
                     warnaHex = clan.equippedColorHex,
                     emblem = clan.equippedEmblemIcon,
                     tinggi = 39.dp,
+                    level = level,
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

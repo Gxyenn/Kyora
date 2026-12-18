@@ -3940,6 +3940,27 @@ CREATE INDEX IF NOT EXISTS clan_progression_xp_idx ON public.clan_progression (x
 CREATE INDEX IF NOT EXISTS clan_progression_lvl_idx ON public.clan_progression (level DESC, xp DESC, clan_id);
 
 -- ---------------------------------------------------------------- leaderboard RPC ----
+-- Akun staf (developer/pemilik/admin/moderator) & clan buatannya tidak ikut papan peringkat.
+CREATE OR REPLACE FUNCTION public.kyora_akun_staf(p_user_id TEXT)
+RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
+  SELECT coalesce((
+    SELECT u.is_developer IS TRUE
+        OR lower(coalesce(u.role, '')) = 'admin'
+        OR lower(btrim(coalesce(u.tag, ''))) IN ('developer', 'moderator', 'admin', 'owner', 'staff', 'staf')
+    FROM public.users u WHERE u.id = p_user_id
+  ), false);
+$$;
+
+CREATE OR REPLACE FUNCTION public.kyora_clan_staf(p_clan_id UUID)
+RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.clans c WHERE c.id = p_clan_id AND public.kyora_akun_staf(c.created_by)
+  ) OR EXISTS (
+    SELECT 1 FROM public.clan_members m
+    WHERE m.clan_id = p_clan_id AND m.role = 'leader' AND public.kyora_akun_staf(m.user_id)
+  );
+$$;
+
 CREATE OR REPLACE FUNCTION public.kyora_clan_leaderboard(
   p_metric TEXT DEFAULT 'xp',
   p_period TEXT DEFAULT 'all',
@@ -3965,7 +3986,7 @@ DECLARE
   v_items JSONB;
   v_total INTEGER;
 BEGIN
-  SELECT count(*) INTO v_total FROM public.clans WHERE status = 'active';
+  SELECT count(*) INTO v_total FROM public.clans WHERE status = 'active' AND NOT public.kyora_clan_staf(id);
 
   WITH skor AS (
     SELECT
@@ -3989,7 +4010,7 @@ BEGIN
       END AS score
     FROM public.clans c
     LEFT JOIN public.clan_progression p ON p.clan_id = c.id
-    WHERE c.status = 'active'
+    WHERE c.status = 'active' AND NOT public.kyora_clan_staf(c.id)
   ),
   ranked AS (
     SELECT

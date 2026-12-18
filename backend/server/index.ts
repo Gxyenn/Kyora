@@ -79,6 +79,20 @@ const OWNER_EMAILS = new Set(
     .filter(Boolean),
 );
 
+/**
+ * Akun staf (developer utama, pemilik, admin/moderator atau sejenisnya) tidak boleh masuk papan
+ * peringkat apa pun (Level, Giveaway, top 3). Aturan tunggal supaya semua papan konsisten.
+ */
+// deno-lint-ignore no-explicit-any
+function akunStaf(u: any): boolean {
+  if (!u) return false;
+  if (u.is_developer === true) return true;
+  if (String(u.role ?? "").trim().toLowerCase() === "admin") return true;
+  const tag = String(u.tag ?? "").trim().toLowerCase();
+  if (["developer", "moderator", "admin", "owner", "staff", "staf"].includes(tag)) return true;
+  return OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase());
+}
+
 /** Repo **publik** tempat APK dirilis — dipakai untuk memeriksa versi terbaru. */
 const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 
@@ -5126,9 +5140,7 @@ async function hitungEntriGiveaway(batas: number) {
     const id = String(r.from_id ?? "");
     const u = peta.get(id);
     if (!u) continue;
-    if (u.is_developer === true) continue;
-    if (String(u.tag ?? "").trim().toLowerCase() === "developer") continue;
-    if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
+    if (akunStaf(u)) continue;
     const total = Number(r.total_hari) || 0;
     if (total <= 0) continue;
     entries.push({
@@ -5169,7 +5181,7 @@ async function hitungTopTiga(): Promise<{
   await Promise.all([siapkanSkemaXp(), siapkanSkemaDonasi()]);
   const [xpRows, donasiRows] = await Promise.all([
     rows(
-      `user_xp?select=xp,user_id,users!inner(id,tag,is_developer,email)&xp=gt.0&order=xp.desc,updated_at.asc,user_id.asc&limit=60`,
+      `user_xp?select=xp,user_id,users!inner(id,tag,is_developer,email,role)&xp=gt.0&order=xp.desc,updated_at.asc,user_id.asc&limit=60`,
     ),
     rows("rpc/kyora_donation_leaderboard", {
       method: "POST",
@@ -5181,9 +5193,7 @@ async function hitungTopTiga(): Promise<{
   // deno-lint-ignore no-explicit-any
   for (const r of xpRows as any[]) {
     const u = r.users ?? {};
-    if (u.is_developer === true) continue;
-    if (String(u.tag ?? "").trim().toLowerCase() === "developer") continue;
-    if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
+    if (akunStaf(u)) continue;
     const xp = Number(r.xp) || 0;
     if (xp <= 0) continue;
     // Peringkat selalu berurutan (1, 2, 3): tidak ada top yang dobel.
@@ -7963,9 +7973,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) {
         const u = r.users ?? {};
-        if (u.is_developer === true) continue;
-        if (String(u.tag ?? "").trim().toLowerCase() === "developer") continue;
-        if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
+        if (akunStaf(u)) continue;
         const xp = Number(r.xp) || 0;
         if (xp <= 0) continue;
 

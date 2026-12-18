@@ -189,6 +189,7 @@ internal fun PapanClan(
                 LencanaClanBadge(
                     tag = myClan.tag,
                     tier = tierDariLevel(myClan.level),
+                    level = myClan.level,
                     warnaHex = myClan.equippedColorHex,
                     emblem = myClan.equippedEmblemIcon,
                     tinggi = 33.dp,

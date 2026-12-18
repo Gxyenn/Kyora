@@ -353,6 +353,7 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
             warnaHex = warnaTingkatClan(indeksAktif).let { if (clan.equippedColorHex.isNotBlank()) clan.equippedColorHex else it },
             emblem = emblemIdentitasClan(clan, tierDariLevel(level)),
             tinggi = 56.dp,
+            level = level,
         )
         Text("${namaBadgeLengkapClan(level)} · Clan Lv.$level", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
         val berikut = levelStyleBerikutnyaClan(level)
@@ -381,7 +382,7 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(i), warnaHex = warnaTingkatClan(i), emblem = kodeTingkatClan(i), tinggi = 28.dp)
+                LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(i), warnaHex = warnaTingkatClan(i), emblem = kodeTingkatClan(i), tinggi = 28.dp, level = levelAwalTingkatClan(i))
                 Text(namaTingkatClan(i), color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(
                     if (i == indeksAktif) "Aktif" else if (terbuka) "Terbuka" else "Lv.${levelAwalTingkatClan(i)}",
@@ -407,7 +408,7 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (aktif) KyoraPrimary.copy(alpha = 0.18f) else ClanKaca).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(dilihat), warnaHex = warnaTingkatClan(dilihat), emblem = kodeTingkatClan(dilihat), tinggi = 26.dp)
+            LencanaClanBadge(tag = clan.tag, tier = kodeTingkatClan(dilihat), warnaHex = warnaTingkatClan(dilihat), emblem = kodeTingkatClan(dilihat), tinggi = 26.dp, level = lvMulai)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("${namaTingkatClan(dilihat)} ${romawiPeringkat(r)}", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)

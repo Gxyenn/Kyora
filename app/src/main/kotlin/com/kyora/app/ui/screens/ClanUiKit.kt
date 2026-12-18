@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -169,6 +171,7 @@ internal fun HeroClanCard(
             LencanaClanBadge(
                 tag = clan.tag,
                 tier = tierDariLevel(level),
+                level = level,
                 warnaHex = clan.equippedColorHex,
                 emblem = clan.equippedEmblemIcon,
                 tinggi = 41.dp,
@@ -395,6 +398,34 @@ internal fun KartuLevelClan(item: ClanLevelItem, modifier: Modifier = Modifier) 
     }
 }
 
+/**
+ * Bentuk plat pita untuk baris clan di leaderboard: sudut kiri membulat, ujung kanan meruncing
+ * seperti pita badge. Satu bentuk konsisten menggantikan campuran lingkaran & kotak.
+ */
+internal class BentukPlatClan(private val radius: Float, private val potong: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val w = size.width
+        val h = size.height
+        val r = radius.coerceAtMost(h / 2f)
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(r, 0f)
+            lineTo(w - potong, 0f)
+            lineTo(w, h / 2f)
+            lineTo(w - potong, h)
+            lineTo(r, h)
+            quadraticBezierTo(0f, h, 0f, h - r)
+            lineTo(0f, r)
+            quadraticBezierTo(0f, 0f, r, 0f)
+            close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(p)
+    }
+}
+
 /** Baris clan berperingkat untuk jelajah & papan peringkat. */
 @Composable
 internal fun BarisClanPeringkat(
@@ -420,13 +451,27 @@ internal fun BarisClanPeringkat(
         3 -> Color(0xFFCD7F32)
         else -> KyoraMutedForeground
     }
+    val kerapatan = androidx.compose.ui.platform.LocalDensity.current
+    val bentukPlat = remember(kerapatan) { with(kerapatan) { BentukPlatClan(18.dp.toPx(), 16.dp.toPx()) } }
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(bentukPlat)
             .background(ClanKaca)
+            .then(
+                if (peringkat in 1..3) Modifier.border(1.dp, warnaRank.copy(alpha = 0.55f), bentukPlat) else Modifier,
+            )
             .kyoraClickable(onClick = onClick),
     ) {
+        // Garis aksen peringkat di tepi kiri.
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .width(4.dp)
+                .fillMaxHeight(0.62f)
+                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                .background(if (peringkat in 1..3) warnaRank else warna.copy(alpha = 0.7f)),
+        )
         if (bannerUrl.isNotBlank()) {
             AsyncImage(
                 model = bannerUrl,
@@ -465,7 +510,7 @@ internal fun BarisClanPeringkat(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(start = 14.dp, end = 26.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -480,6 +525,7 @@ internal fun BarisClanPeringkat(
             LencanaClanBadge(
                 tag = tag,
                 tier = tierDariLevel(level),
+                level = level,
                 warnaHex = equippedColorHex,
                 emblem = equippedEmblemIcon,
                 tinggi = 35.dp,

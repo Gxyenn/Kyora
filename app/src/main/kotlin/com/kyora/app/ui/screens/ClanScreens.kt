@@ -529,6 +529,7 @@ private fun KartuClanBrowse(
         LencanaClanBadge(
             tag = clan.tag,
             tier = tierDariLevel(clan.level),
+            level = clan.level,
             warnaHex = clan.equippedColorHex,
             emblem = clan.equippedEmblemIcon,
             tinggi = 35.dp,
