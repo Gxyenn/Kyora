@@ -80,9 +80,15 @@ internal fun PapanClan(
         }
     }
 
+    val urut = remember(items) { items.sortedBy { it.rank } }
+    val topTiga = remember(urut) { urut.take(3) }
+    val sisaDaftar = remember(urut, topTiga) {
+        val idBanner = topTiga.mapTo(HashSet()) { it.clanId }
+        urut.filter { it.clanId !in idBanner }
+    }
     val myClan = clanSaya
-    val myRank = remember(items, myClan) {
-        if (myClan == null) null else items.firstOrNull { it.clanId == myClan.id }?.rank
+    val myRank = remember(urut, myClan) {
+        if (myClan == null) null else urut.firstOrNull { it.clanId == myClan.id }?.rank
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -120,7 +126,7 @@ internal fun PapanClan(
                         BannerTiga(
                             label = "CLAN",
                             aksen = WARNA_BANNER_CLAN,
-                            baris = items.map {
+                            baris = topTiga.map {
                                 BarisPapan(
                                     rank = it.rank,
                                     nama = it.name,
@@ -134,11 +140,13 @@ internal fun PapanClan(
                                         warnaHex = it.equippedColorHex,
                                         emblem = it.equippedEmblemIcon,
                                     ),
+                                    onClick = { onSelectClan(it.clanId) },
                                 )
                             },
                         )
                     }
-                    items(items, key = { it.clanId }) { row ->
+                    // Hanya tampilkan peringkat 4 ke bawah agar tidak duplikat dengan 1-2-3 di banner atas.
+                    items(sisaDaftar, key = { it.clanId }) { row ->
                         BarisClanPeringkat(
                             peringkat = row.rank,
                             logoUrl = row.logoUrl,

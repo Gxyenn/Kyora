@@ -236,6 +236,8 @@ internal class BarisPapan(
     val centang: Color? = null,
     /** Badge clan lengkung (khusus halaman podium Clan). */
     val lencanaClan: com.kyora.app.data.LencanaClan? = null,
+    /** Aksi opsional saat kolom podium diketuk (mis. buka profil clan). */
+    val onClick: (() -> Unit)? = null,
 )
 
 internal val EMAS = Color(0xFFFFC53D)
@@ -658,8 +660,11 @@ private fun KolomPodium(
     }
     val denyut = sin(waktu * 2f * PI.toFloat()) * 0.5f + 0.5f
 
+    val aksiKlik = b?.onClick
     Column(
-        modifier.graphicsLayer { alpha = kemajuan },
+        modifier
+            .graphicsLayer { alpha = kemajuan }
+            .let { m -> if (aksiKlik != null) m.kyoraClickable { aksiKlik() } else m },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom,
     ) {
