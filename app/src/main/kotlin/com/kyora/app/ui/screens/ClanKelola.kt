@@ -58,6 +58,8 @@ import com.kyora.app.data.ClanMeData
 import com.kyora.app.data.ClanMemberItem
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.KyoraAlertDialog
+import com.kyora.app.ui.components.KyoraSheet
+import com.kyora.app.ui.components.SheetHeader
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
@@ -186,6 +188,24 @@ internal fun KelolaClanTab(
             dismissButton = { TextButton(onClick = { konfirmasi = null }) { Text("Batal") } },
             bahaya = true,
         )
+    }
+}
+
+@Composable
+private fun MenuKelola(label: String, ikon: androidx.compose.ui.graphics.vector.ImageVector, sub: String, bahaya: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca).kyoraClickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(if (bahaya) KyoraDestructive.copy(alpha = 0.16f) else KyoraPrimary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(ikon, contentDescription = null, tint = if (bahaya) KyoraDestructive else KyoraPrimary, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = if (bahaya) KyoraDestructive else KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(sub, color = KyoraMutedForeground, fontSize = 11.sp)
+        }
+        Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(18.dp))
     }
 }
 
