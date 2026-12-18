@@ -160,6 +160,7 @@ internal fun GambarEmblemMedali(
     ukuran: Dp,
     modifier: Modifier = Modifier,
     animasi: Boolean = true,
+    tanpaCincin: Boolean = false,
 ) {
     val kode = emblem.lowercase()
     val tingkatLM = tingkatDariEmblem(kode)
@@ -207,7 +208,9 @@ internal fun GambarEmblemMedali(
         val denyut = sin(fase * 2f * PI.toFloat()) * 0.5f + 0.5f
 
         // Lapisan mewah di belakang motif: aura berdenyut + cincin berputar (Legendaris emas; Mythic ganda berlawanan arah).
-        if (tingkatLM == 'L') {
+        if (tanpaCincin) {
+            // Bingkai logo bertingkat sudah menggambar cincin/aura sendiri.
+        } else if (tingkatLM == 'L') {
             drawCircle(emas.copy(alpha = 0.10f + 0.10f * denyut), radius = r * 1.02f, center = Offset(cx, cy))
             rotate(fase * 360f, pivot = Offset(cx, cy)) {
                 drawCircle(
@@ -488,7 +491,7 @@ internal fun GambarEmblemMedali(
     }
 }
 
-private fun DrawScope.gambarKilauEmpat(pusat: Offset, jari: Float, warna: Color) {
+internal fun DrawScope.gambarKilauEmpat(pusat: Offset, jari: Float, warna: Color) {
     if (jari <= 0f) return
     val tipis = jari * 0.24f
     val p = Path().apply {

@@ -137,7 +137,7 @@ internal fun PapanClan(
                             },
                         )
                     }
-                    items(items.filter { it.rank > 3 }, key = { it.clanId }) { row ->
+                    items(items, key = { it.clanId }) { row ->
                         BarisClanPeringkat(
                             peringkat = row.rank,
                             logoUrl = row.logoUrl,

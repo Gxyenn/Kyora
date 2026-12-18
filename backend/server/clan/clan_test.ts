@@ -414,9 +414,9 @@ Deno.test("Fase 3: katalog gacha publik, info gacha butuh anggota, dan tier badg
   assert(rInfo !== null);
   assertEquals(rInfo.status, 200);
   const info = await rInfo.json();
-  assertEquals(info.data.rates.M, 3);
-  assertEquals(info.data.costs.ten, 900);
-  assertEquals(info.data.refunds.M, 150);
+  assertEquals(info.data.rates.M, 1);
+  assertEquals(info.data.costs.ten, 5000);
+  assertEquals(info.data.refunds.M, 800);
 
   const rDenied = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha", "GET", buatDeps({
     user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },

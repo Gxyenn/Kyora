@@ -193,8 +193,8 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       return deps.ok({
         create_cost_kyrstal: Number(s.create_cost_kyrstal ?? 1000),
         create_min_level: Number(s.create_min_level ?? 20),
-        gacha_cost_single: Number(s.gacha_cost_single ?? 100),
-        gacha_cost_ten: Number(s.gacha_cost_ten ?? 900),
+        gacha_cost_single: Number(s.gacha_cost_single ?? 500),
+        gacha_cost_ten: Number(s.gacha_cost_ten ?? 5000),
         pity_legendary: Number(s.pity_legendary ?? 50),
         pity_mythic: Number(s.pity_mythic ?? 100),
       });

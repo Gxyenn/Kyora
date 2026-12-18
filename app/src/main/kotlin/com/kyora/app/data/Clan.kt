@@ -142,8 +142,8 @@ data class ClanContributionInfo(
 data class ClanConfig(
     val createCostKyrstal: Long = 1000,
     val createMinLevel: Int = 20,
-    val gachaCostSingle: Long = 100,
-    val gachaCostTen: Long = 900,
+    val gachaCostSingle: Long = 500,
+    val gachaCostTen: Long = 5000,
     val pityLegendary: Int = 50,
     val pityMythic: Int = 100,
 )
@@ -236,8 +236,8 @@ data class ClanGachaInfo(
     val history: List<ClanGachaHistoryItem>,
     val rates: Map<String, Int> = mapOf("C" to 60, "R" to 25, "E" to 10, "L" to 4, "M" to 1),
     val refunds: Map<String, Long> = mapOf("C" to 10L, "R" to 25L, "E" to 60L, "L" to 150L, "M" to 400L),
-    val costSingle: Long = 100,
-    val costTen: Long = 900,
+    val costSingle: Long = 500,
+    val costTen: Long = 5000,
 )
 
 data class ClanGachaResultItem(
@@ -774,8 +774,8 @@ class ClanApi(private val cloud: KyoraCloud) {
         ClanConfig(
             createCostKyrstal = d.optLong("create_cost_kyrstal", 1000),
             createMinLevel = d.optInt("create_min_level", 20),
-            gachaCostSingle = d.optLong("gacha_cost_single", 100),
-            gachaCostTen = d.optLong("gacha_cost_ten", 900),
+            gachaCostSingle = d.optLong("gacha_cost_single", 500),
+            gachaCostTen = d.optLong("gacha_cost_ten", 5000),
             pityLegendary = d.optInt("pity_legendary", 50),
             pityMythic = d.optInt("pity_mythic", 100),
         )
@@ -1291,8 +1291,8 @@ class ClanApi(private val cloud: KyoraCloud) {
             history = history,
             rates = rates,
             refunds = refunds,
-            costSingle = costsObj.optLong("single", 100),
-            costTen = costsObj.optLong("ten", 900),
+            costSingle = costsObj.optLong("single", 500),
+            costTen = costsObj.optLong("ten", 5000),
         )
     }
 

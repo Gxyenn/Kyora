@@ -143,6 +143,11 @@ internal fun labelTier(tier: String): String = when (tier) {
 /** Bentuk emblem badge clan sesuai tier level atau emblem gacha. */
 @Composable
 internal fun BentukBadgeClan(tier: String, warna: Color, ukuran: Dp = 56.dp) {
+    val kodeLogo = tier.trim().lowercase()
+    if (kodeLogo.length > 2 && kodeLogo[1] == '_' && kodeLogo[2].isDigit() && kodeLogo[0] in "belm") {
+        LogoBertingkatClan(kodeLogo[0], kodeLogo, warna, ukuran)
+        return
+    }
     Box(
         Modifier
             .size(ukuran)
@@ -1239,17 +1244,7 @@ private fun KartuKoleksiClan(
             warnaItem = warnaItem,
             ukuran = 44.dp,
         )
-        Spacer(Modifier.height(6.dp))
-        LencanaClanChip(
-            LencanaClan(
-                tag = tagClan,
-                tier = tierLevel,
-                warnaHex = hexPreview,
-                emblem = emblemPreview,
-            ),
-            fontSize = 8.5f,
-        )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             item.name,
             color = KyoraForeground,

@@ -65,13 +65,16 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
       if (!mem.length) throw dilarang("Hanya anggota clan yang bisa membuka gacha clan.");
 
-      const [catalog, inventory, equipped, pity, history] = await Promise.all([
+      const [catalog, inventory, equipped, pity, history, hargaRows] = await Promise.all([
         deps.rows(`clan_gacha_items?select=*&is_active=eq.true&order=rarity.asc,kind.asc,name.asc&limit=200`),
         deps.rows(`clan_gacha_inventory?select=*&clan_id=eq.${enc(clanId)}&limit=200`),
         deps.rows(`clan_gacha_equipped?select=*&clan_id=eq.${enc(clanId)}&limit=10`),
         deps.rows(`clan_gacha_pity?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_gacha_history?select=*&clan_id=eq.${enc(clanId)}&order=created_at.desc,id.desc&limit=30`),
+        deps.rows(`clan_admin_settings?select=gacha_cost_single,gacha_cost_ten&id=eq.1&limit=1`).catch(() => []),
       ]);
+      // deno-lint-ignore no-explicit-any
+      const harga = ((hargaRows as any[])[0] ?? {}) as Record<string, unknown>;
       // deno-lint-ignore no-explicit-any
       const ownedSet = new Set(inventory.map((o: any) => String(o.item_id)));
       // deno-lint-ignore no-explicit-any
@@ -79,7 +82,7 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       // deno-lint-ignore no-explicit-any
       const itemMap = new Map(catalog.map((c: any) => [String(c.id), c]));
       // Hitung peluang per item dari rate rarity dibagi jumlah item aktif pada rarity itu.
-      const rates = { C: 60, E: 28, L: 9, M: 3 } as Record<string, number>;
+      const rates = { C: 76, E: 18, L: 5, M: 1 } as Record<string, number>;
       const jumlahRarity: Record<string, number> = {};
       // deno-lint-ignore no-explicit-any
       for (const c of catalog as any[]) {
@@ -107,8 +110,8 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
         pity: pity[0] ?? { pulls_since_legendary: 0, pulls_since_mythic: 0, total_pulls: 0 },
         history: historyLengkap,
         rates,
-        costs: { single: 100, ten: 900 },
-        refunds: { C: 20, E: 20, L: 60, M: 150 },
+        costs: { single: Number(harga.gacha_cost_single ?? 500), ten: Number(harga.gacha_cost_ten ?? 5000) },
+        refunds: { C: 50, E: 100, L: 300, M: 800 },
       });
     }
 
