@@ -139,7 +139,6 @@ fun SectionHeader(
                 Box(
                     Modifier
                         .size(30.dp)
-                        .cahayaLembut(jangkauan = 10.dp, intensitas = 0.28f, geserY = 2.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(KyoraPrimary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,

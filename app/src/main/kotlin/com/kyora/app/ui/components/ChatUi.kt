@@ -339,6 +339,8 @@ fun ChatKolomTulis(
     onStiker: (() -> Unit)? = null,
     fokus: FocusRequester? = null,
     onFokusTeks: () -> Unit = {},
+    /** `false` = sembunyikan tombol lampiran (mis. Chat Clan yang hanya teks). */
+    tampilLampir: Boolean = true,
 ) {
     // Satu panel membulat: lampiran, teks, dan tombol kirim menyatu di dalamnya.
     Row(
@@ -348,12 +350,12 @@ fun ChatKolomTulis(
             .padding(0.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)
+        if (tampilLampir) ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)
         if (onStiker != null) {
             Spacer(Modifier.width(6.dp))
             ChatIconButton(KyoraIcons.Sticker, "Stiker", onStiker, ukuran = 40.dp)
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(if (tampilLampir) 10.dp else 6.dp))
         Box(
             Modifier
                 .weight(1f)

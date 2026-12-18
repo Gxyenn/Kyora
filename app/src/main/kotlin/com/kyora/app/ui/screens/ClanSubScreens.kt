@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -191,6 +192,7 @@ internal fun ClanChatTab(
         }
     }
 
+    val akuId = KyoraApplication.repo.myId
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
@@ -224,119 +226,103 @@ internal fun ClanChatTab(
                     actionLabel = "Coba Lagi",
                     onAction = { loading = true; refreshKey++ },
                 )
-                messages.isEmpty() -> ClanStateCard(
-                    icon = ClanIcons.ClanChat,
-                    title = "Belum Ada Pesan",
-                    subtitle = "Mulai obrolan pertama dengan anggota clanmu.",
-                )
+                messages.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    com.kyora.app.ui.components.ChatKosong(
+                        "Belum ada pesan",
+                        "Mulai obrolan pertama dengan anggota clanmu.",
+                    )
+                }
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     reverseLayout = true,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(messages, key = { it.id }) { m ->
-                        val sendiri = m.userId == KyoraApplication.repo.currentUser?.id
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (sendiri) Arrangement.End else Arrangement.Start,
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            if (!sendiri) {
-                                Box(Modifier.kyoraClickable { onOpenProfile(m.userId) }) {
-                                    UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 30.dp)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Column(
-                                Modifier
-                                    .widthIn(max = 280.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(if (sendiri) ClanUnguPenuh else ClanKaca)
-                                    .padding(horizontal = 13.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                if (!sendiri) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(m.name, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                        Spacer(Modifier.width(6.dp))
-                                        RoleBadgeChip(m.role)
+                    // Daftar dari server berurutan terbaru → terlama (cocok dengan `reverseLayout`),
+                    // jadi pesan "sebelumnya" secara waktu adalah elemen berikutnya di daftar.
+                    itemsIndexed(messages, key = { _, m -> m.id }) { indeks, m ->
+                        val sendiri = m.userId.isNotBlank() && m.userId == akuId
+                        val lebihLama = messages.getOrNull(indeks + 1)
+                        // Gelembung, badge, tag, dan bingkai SAMA dengan Chat Global; yang
+                        // ditambahkan hanya tag peran clan (Leader/Officer) di baris badge.
+                        com.kyora.app.ui.components.ChatBubble(
+                            pesanId = m.id,
+                            authorId = m.userId,
+                            authorName = m.name,
+                            authorAvatar = m.avatarUrl.ifBlank { null },
+                            authorRole = com.kyora.app.data.UserRole.fromWire(m.userRole),
+                            authorTag = m.userTag,
+                            authorIsDeveloper = m.isDeveloper,
+                            authorDevTagStyle = m.devTagStyle,
+                            authorAdminTagStyle = m.adminTagStyle,
+                            authorFrameStyle = m.avatarFrame,
+                            authorPublicId = m.publicId,
+                            tema = com.kyora.app.data.ThemeStore.aktif.value,
+                            images = emptyList(),
+                            caption = m.body,
+                            createdAt = isoKeMillis(m.createdAt),
+                            dariAku = sendiri,
+                            tampilkanIdentitas = lebihLama?.userId != m.userId,
+                            bisaBalas = false,
+                            lencanaTambahan = if (m.role.lowercase() in setOf("leader", "officer", "vice", "admiral")) {
+                                ({ RoleBadgeChip(m.role, ringkas = true) })
+                            } else null,
+                            onOpenAuthor = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
+                            onDelete = if (canModerate || sendiri) {
+                                ({
+                                    scope.launch {
+                                        api.deleteChat(clanId, m.id).onSuccess { refreshKey++ }
+                                            .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
                                     }
-                                }
-                                Text(m.body, color = if (sendiri) Color.White else KyoraForeground, fontSize = 13.5.sp)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        waktuRelatifIso(m.createdAt),
-                                        color = if (sendiri) Color.White.copy(alpha = 0.65f) else KyoraMutedForeground,
-                                        fontSize = 9.5.sp,
-                                    )
-                                    if (canModerate || sendiri) {
-                                        Text(
-                                            "Hapus",
-                                            color = if (sendiri) Color.White.copy(alpha = 0.78f) else KyoraDestructive,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.kyoraClickable {
-                                                scope.launch {
-                                                    api.deleteChat(clanId, m.id).onSuccess { refreshKey++ }
-                                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                                    Unit
+                                })
+                            } else null,
+                        )
                     }
                 }
             }
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { if (it.length <= 1000) draft = it },
-                placeholder = { Text("Tulis pesan clan...", color = KyoraMutedForeground, fontSize = 13.sp) },
-                singleLine = true,
-                colors = warnaKolomPopup(),
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(if (draft.isNotBlank() && !sending) ClanUnguPenuh else ClanKaca)
-                    .kyoraClickable(enabled = draft.isNotBlank() && !sending) {
+        // Dock dan kolom tulis yang sama dengan Chat Global (tanpa lampiran/stiker: Chat Clan
+        // hanya teks). Inset keyboard/navbar diurus layar induk.
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            com.kyora.app.ui.components.ChatDock {
+                com.kyora.app.ui.components.ChatKolomTulis(
+                    nilai = draft,
+                    onUbah = { if (it.length <= 1000) draft = it },
+                    petunjuk = "Tulis pesan clan…",
+                    bisaLampir = false,
+                    onLampir = {},
+                    bisaKirim = draft.isNotBlank() && !sending,
+                    mengirim = sending,
+                    jeda = 0,
+                    onKirim = {
                         val txt = draft.trim()
-                        if (txt.isEmpty()) return@kyoraClickable
-                        sending = true
-                        scope.launch {
-                            api.sendChat(clanId, txt).onSuccess {
-                                draft = ""
-                                refreshKey++
-                            }.onFailure {
-                                Toast.makeText(ctx, it.message ?: "Gagal mengirim pesan", Toast.LENGTH_SHORT).show()
+                        if (txt.isNotEmpty() && !sending) {
+                            sending = true
+                            scope.launch {
+                                api.sendChat(clanId, txt).onSuccess {
+                                    draft = ""
+                                    refreshKey++
+                                }.onFailure {
+                                    Toast.makeText(ctx, it.message ?: "Gagal mengirim pesan", Toast.LENGTH_SHORT).show()
+                                }
+                                sending = false
                             }
-                            sending = false
                         }
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(KyoraIcons.Send, contentDescription = "Kirim", tint = Color.White, modifier = Modifier.size(20.dp))
+                    tampilLampir = false,
+                )
             }
         }
     }
 }
+
+/** Ubah timestamp ISO server jadi epoch milidetik (0 bila tak terbaca). */
+private fun isoKeMillis(iso: String): Long =
+    runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }
+        .recoverCatching { java.time.Instant.parse(iso).toEpochMilli() }
+        .getOrDefault(System.currentTimeMillis())
 
 /** Layar Pengaturan Clan (edit profil, pengaturan invite, tinjau request, preview ikon). */
 @Composable

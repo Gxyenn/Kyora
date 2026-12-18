@@ -182,7 +182,12 @@ fun FeedbackScreen(onBack: () -> Unit) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(com.kyora.app.ui.theme.KacaIsi, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(KyoraPrimary.copy(alpha = 0.14f), KyoraPrimary.copy(alpha = 0.04f), KyoraCard),
+                        ),
+                    )
                     .padding(16.dp),
             ) {
                 Text(
@@ -199,16 +204,16 @@ fun FeedbackScreen(onBack: () -> Unit) {
                         val aktif = item == kategori
                         Box(
                             Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(com.kyora.app.ui.theme.KyoraKolomPopup))
+                                .clip(RoundedCornerShape(50))
+                                .background(if (aktif) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard)
                                 .clickable(enabled = !sibuk) { kategori = item }
-                                .padding(horizontal = 13.dp, vertical = 9.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 item,
-                                color = if (aktif) Color.White else KyoraMutedForeground,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                color = if (aktif) KyoraForeground else KyoraMutedForeground,
+                                fontSize = 12.sp,
+                                fontWeight = if (aktif) FontWeight.ExtraBold else FontWeight.SemiBold,
                             )
                         }
                     }
@@ -224,10 +229,10 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(com.kyora.app.ui.theme.KyoraKolomPopup)
+                        .background(Color.Black.copy(alpha = 0.20f))
                         .border(
                             1.dp,
-                            if (isi.isNotBlank()) KyoraPrimary.copy(alpha = .45f) else com.kyora.app.ui.theme.KyoraGarisForm,
+                            if (isi.isNotBlank()) KyoraPrimary.copy(alpha = .50f) else Color.White.copy(alpha = 0.10f),
                             RoundedCornerShape(14.dp),
                         )
                         .padding(13.dp),
@@ -329,10 +334,10 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     onClick = { pilihGambar.launch("image/*") },
                     enabled = !sibuk && gambar.size < ImageUpload.MAKS_GAMBAR,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = com.kyora.app.ui.theme.KyoraKolomPopup,
-                        disabledContainerColor = com.kyora.app.ui.theme.KyoraKolomPopup.copy(alpha = .08f),
+                        containerColor = KyoraPrimary.copy(alpha = 0.16f),
+                        disabledContainerColor = KyoraCard,
                     ),
-                    shape = RoundedCornerShape(11.dp),
+                    shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Icon(KyoraIcons.Image, contentDescription = null, tint = KyoraForeground, modifier = Modifier.size(15.dp))
@@ -377,11 +382,19 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 onClick = { kirim() },
                 enabled = bisaKirim,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = com.kyora.app.ui.theme.KyoraAksiIsi,
-                    disabledContainerColor = KyoraBorder.copy(alpha = .4f),
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
                 ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (bisaKirim || sibuk) com.kyora.app.ui.theme.KyoraPrimaryBrush
+                        else androidx.compose.ui.graphics.SolidColor(KyoraCard),
+                    ),
             ) {
                 if (sibuk) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))

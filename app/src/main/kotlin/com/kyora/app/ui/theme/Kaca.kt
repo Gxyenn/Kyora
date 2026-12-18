@@ -52,25 +52,13 @@ val KacaCairIsi: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x1AFFFFF
  *
  * Putih 10% di sudut cahaya, memudar ke transparan sebelum separuh kartu. Dulu `Transparent`.
  */
-val KacaCairKilau: Brush = Brush.linearGradient(
-    0f to Color(0x1AFFFFFF),
-    0.45f to Color(0x08FFFFFF),
-    1f to Color.Transparent,
-    start = Offset.Zero,
-    end = Offset.Infinite,
-)
+val KacaCairKilau: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
 
 /**
  * Lapisan 3 — garis tepi: terang di sisi cahaya, hampir hilang di tengah, menyala tipis di
  * seberang dengan warna aksen. Dulu `Transparent`, sehingga kaca tidak punya tepi sama sekali.
  */
-val KacaCairGaris: Brush = Brush.linearGradient(
-    0f to Color(0x38FFFFFF),
-    0.5f to Color(0x0FFFFFFF),
-    1f to Color(0x24FFFFFF),
-    start = Offset.Zero,
-    end = Offset.Infinite,
-)
+val KacaCairGaris: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x1FFFFFFF))
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
 val KacaCairIsiTipis: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x14FFFFFF))
@@ -83,53 +71,21 @@ val KacaCairIsiTipis: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x14
  */
 private fun Modifier.lapisanKaca(
     shape: Shape,
-    aksen: Color,
-    kilau: Boolean,
+    @Suppress("UNUSED_PARAMETER") aksen: Color,
+    @Suppress("UNUSED_PARAMETER") kilau: Boolean,
     garis: Boolean,
 ): Modifier = this.drawWithContent {
-    val tebal = 1.dp.toPx()
-    // Satu outline dipakai untuk semua lapisan supaya kilau tidak pernah "bocor" ke sudut
-    // persegi saat `potong = false` (mis. kartu dengan foto berbingkai).
-    val outline = shape.createOutline(size, layoutDirection, this)
-
-    if (kilau) {
-        // 2a. Pantulan miring dari kiri atas.
-        drawOutline(
-            outline = outline,
-            brush = Brush.linearGradient(
-                0f to Color(0x1AFFFFFF),
-                0.5f to Color(0x05FFFFFF),
-                1f to Color.Transparent,
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-            ),
-        )
-        // 2b. Semburat aksen tipis di kaki kartu: kaca terasa "berisi", bukan kosong.
-        drawOutline(
-            outline = outline,
-            brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                1f to aksen.copy(alpha = 0.10f),
-                startY = size.height * 0.55f,
-                endY = size.height,
-            ),
-        )
-    }
-
+    // Sengaja TANPA gradien putih (specular) dan TANPA semburat aksen di kaki kartu: dulu keduanya
+    // membuat sebagian kartu tampak "berkabut putih" dan menyala. Permukaan kaca sekarang rata;
+    // satu-satunya lapisan tambahan adalah garis rambut tipis di tepinya.
     drawContent()
 
     if (garis) {
-        // 3. Tepi bergradasi: terang di sisi cahaya, tipis di tengah, beraksen di seberang.
+        val outline = shape.createOutline(size, layoutDirection, this)
         drawOutline(
             outline = outline,
-            brush = Brush.linearGradient(
-                0f to Color(0x40FFFFFF),
-                0.5f to Color(0x12FFFFFF),
-                1f to aksen.copy(alpha = 0.30f),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-            ),
-            style = Stroke(width = tebal),
+            brush = KacaCairGaris,
+            style = Stroke(width = 1.dp.toPx()),
         )
     }
 }
@@ -157,13 +113,9 @@ fun Modifier.kacaCair(
      */
     potong: Boolean = true,
 ): Modifier {
+    // [elevasi] dipertahankan demi kompatibilitas pemanggil, tetapi tidak lagi menggambar apa pun:
+    // pendar berwarna di sekeliling kartu membuatnya tampak menyala padahal bukan elemen aktif.
     var m: Modifier = this
-    if (elevasi > 0.dp) {
-        // 4. Bayangan berwarna aksen: kartu tampak mengapung tanpa blok warna padat.
-        // Bukan `Modifier.shadow`: bayangan elevasi Android digambar di balik permukaan, dan
-        // karena isi kaca tembus pandang ia terlihat sebagai kotak/garis gelap di dalam kartu.
-        m = m.cahayaLembut(aksen, jangkauan = elevasi, intensitas = 0.10f)
-    }
     if (potong) m = m.clip(shape)
     return m
         .background(KacaCairIsi, shape)
@@ -182,11 +134,6 @@ fun Modifier.kacaCairTipis(
     potong: Boolean = true,
 ): Modifier {
     var m: Modifier = this
-    if (elevasi > 0.dp) {
-        // Bukan `Modifier.shadow`: bayangan elevasi Android digambar di balik permukaan, dan
-        // karena isi kaca tembus pandang ia terlihat sebagai kotak/garis gelap di dalam kartu.
-        m = m.cahayaLembut(aksen, jangkauan = elevasi, intensitas = 0.10f)
-    }
     if (potong) m = m.clip(shape)
     return m
         .background(KacaCairIsiTipis, shape)

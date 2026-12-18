@@ -319,7 +319,6 @@ private val GradienLembut: Brush
 /** Panel kaca dengan cahaya ambient: glow tipis di luar + sinar ungu dari kiri-atas di dalam. */
 @Composable
 private fun Modifier.panelAmbien(bentuk: Shape = RoundedCornerShape(24.dp)): Modifier = this
-    .cahayaLembut(KyoraPrimary, jangkauan = 14.dp, intensitas = 0.09f, geserY = 6.dp)
     .clip(bentuk)
     .background(KartuPremium)
     .drawBehind {

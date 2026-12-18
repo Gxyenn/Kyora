@@ -812,36 +812,8 @@ internal fun Modifier.bingkaiMewah(
         end = Offset(fase * jarak + jarak, jarak * 0.45f),
         tileMode = TileMode.Repeated,
     )
-    return this
-        .cahayaLuar(aksen, bentuk, cahaya)
-        .border(tebal, sikat, bentuk)
-}
-
-/**
- * Cahaya di **luar** bentuk saja.
- *
- * Pengganti `Modifier.shadow`: bayangan elevasi ikut tergambar di dalam bentuk dan tembus lewat
- * latar kaca yang transparan, sehingga muncul kotak gelap di dalam kartu (terlihat jelas saat
- * banner Explore berpindah halaman). Di sini cahaya digambar sebagai cincin-cincin tipis yang
- * hanya menempati area di luar tepi, jadi bagian dalam kartu tidak pernah tersentuh.
- */
-private fun Modifier.cahayaLuar(
-    warna: Color,
-    bentuk: Shape,
-    radius: androidx.compose.ui.unit.Dp,
-): Modifier = this.drawBehind {
-    val lapis = 8
-    val langkah = radius.toPx() / lapis
-    if (langkah <= 0f) return@drawBehind
-    for (k in 1..lapis) {
-        val sisa = 1f - (k - 1) / lapis.toFloat()
-        val inflate = (k - 0.5f) * langkah
-        val ukuran = Size(size.width + inflate * 2f, size.height + inflate * 2f)
-        val garis = bentuk.createOutline(ukuran, layoutDirection, this)
-        translate(left = -inflate, top = -inflate) {
-            drawOutline(garis, color = warna.copy(alpha = 0.34f * sisa * sisa), style = Stroke(langkah))
-        }
-    }
+    // Tanpa `cahayaLuar`: pendar berwarna di luar kartu membuatnya tampak menyala.
+    return this.border(tebal, sikat, bentuk)
 }
 
 /**
@@ -893,7 +865,7 @@ private fun KartuPeringkat(
 ) {
     val bentuk = RoundedCornerShape(18.dp)
     val latar = if (rank <= 3) {
-        Brush.horizontalGradient(listOf(aksen.copy(alpha = if (rank == 1) 0.24f else 0.16f), KyoraCard, KyoraCard))
+        Brush.horizontalGradient(listOf(aksen.copy(alpha = if (rank == 1) 0.18f else 0.12f), KyoraCard, KyoraCard))
     } else {
         Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
     }
@@ -903,8 +875,7 @@ private fun KartuPeringkat(
             aksen = aksen,
             bentuk = bentuk,
             tebal = if (rank == 1) 1.8.dp else 1.2.dp,
-            bergerak = rank == 1,
-            cahaya = if (rank == 1) 12.dp else 6.dp,
+            bergerak = false,
         )
     } else Modifier
     Row(

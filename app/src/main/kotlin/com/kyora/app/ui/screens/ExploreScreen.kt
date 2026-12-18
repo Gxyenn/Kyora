@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -180,7 +181,7 @@ private class MenuExplore(
     val onKlik: () -> Unit,
 )
 
-/** Kartu menu bergaya Kyora: tanpa border, gradien aksen + kilau, ikon di tengah, judul + subjudul. */
+/** Kartu menu bergaya Kyora: tanpa border dan tanpa animasi, gradien aksen halus, ikon di tengah, judul + subjudul. */
 @Composable
 private fun KartuMenuExplore(m: MenuExplore, modifier: Modifier = Modifier) {
     val bentuk = RoundedCornerShape(24.dp)
@@ -188,8 +189,7 @@ private fun KartuMenuExplore(m: MenuExplore, modifier: Modifier = Modifier) {
         modifier
             .height(140.dp)
             .clip(bentuk)
-            .background(Brush.verticalGradient(listOf(m.aksen.copy(alpha = 0.30f), m.aksen.copy(alpha = 0.07f), KyoraCard)))
-            .kilauBanner(m.aksen)
+            .background(Brush.verticalGradient(listOf(m.aksen.copy(alpha = 0.22f), m.aksen.copy(alpha = 0.05f), KyoraCard)))
             .kyoraClickable(onClick = m.onKlik),
     ) {
         m.badge?.let {
@@ -324,16 +324,8 @@ internal fun Modifier.kilauBanner(aksen: Color): Modifier {
     return this.drawWithContent {
         drawContent()
         val t = fase.value
-        // Pendar aksen yang berdenyut.
-        val denyut = sin(t * 2f * PI.toFloat()) * 0.5f + 0.5f
-        drawRect(
-            Brush.radialGradient(
-                listOf(aksen.copy(alpha = 0.10f + 0.10f * denyut), Color.Transparent),
-                center = Offset(size.width * 0.9f, 0f),
-                radius = size.width * 0.75f,
-            ),
-        )
-        // Sapuan kilau: aktif di 0–60% siklus, sisanya jeda.
+        // Hanya satu sapuan kilau tipis (aktif di 0–60% siklus, sisanya jeda). Pendar aksen yang
+        // berdenyut di sudut sudah dibuang: membuat banner tampak menyala terus-menerus.
         val s = (t / 0.6f)
         if (s in 0f..1f) {
             val lebar = size.width * 0.35f
@@ -343,9 +335,9 @@ internal fun Modifier.kilauBanner(aksen: Color): Modifier {
                 Brush.linearGradient(
                     listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = 0.05f),
-                        Color(0xFFFFF4D6).copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.05f),
+                        Color.White.copy(alpha = 0.03f),
+                        Color.White.copy(alpha = 0.09f),
+                        Color.White.copy(alpha = 0.03f),
                         Color.Transparent,
                     ),
                     start = Offset(x - lebar / 2f, 0f),
@@ -618,8 +610,11 @@ private fun Podium(top: List<BarisPapan>) {
     // Kemajuan masuk per kolom: tengah lebih dulu, lalu kiri, lalu kanan.
     fun kemajuan(jeda: Float): Float = ((naik.value - jeda) / (1f - jeda)).coerceIn(0f, 1f)
 
+    // Halaman Clan tampil bersih: lencana clan sudah punya animasinya sendiri, jadi tanpa kilau
+    // bintang, tanpa cincin berputar, dan tanpa halo di sekelilingnya.
+    val halamanClan = top.any { it.lencanaClan != null }
     Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize()) {
+        if (!halamanClan) Canvas(Modifier.fillMaxSize()) {
             KILAU_BINTANG.forEach { k ->
                 val denyut = sin(waktu * 2f * PI.toFloat() + k[2]) * 0.5f + 0.5f
                 val pusat = Offset(size.width * k[0], size.height * k[1])
@@ -668,7 +663,7 @@ private fun KolomPodium(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom,
     ) {
-        if (juara) {
+        if (juara && b?.lencanaClan == null) {
             Icon(
                 KyoraIcons.Star,
                 contentDescription = null,
@@ -683,7 +678,20 @@ private fun KolomPodium(
                     },
             )
         }
-        Box(Modifier.size(ukuranAvatar + 10.dp), contentAlignment = Alignment.Center) {
+        if (b?.lencanaClan != null) {
+            // Lencana clan berbentuk plat lebar: ditaruh apa adanya (tanpa cincin lingkaran) dan
+            // dibiarkan selebar aslinya supaya tag-nya tidak terpotong.
+            Box(Modifier.height(ukuranAvatar + 10.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                LencanaClanBadge(
+                    tag = b.lencanaClan.tag,
+                    tier = b.lencanaClan.tier,
+                    warnaHex = b.lencanaClan.warnaHex,
+                    emblem = b.lencanaClan.emblem,
+                    tinggi = if (juara) 42.dp else 34.dp,
+                    modifier = Modifier.wrapContentSize(unbounded = true),
+                )
+            }
+        } else Box(Modifier.size(ukuranAvatar + 10.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val tebal = (if (juara) 3.dp else 2.dp).toPx()
                 if (juara) {
@@ -711,15 +719,7 @@ private fun KolomPodium(
                     )
                 }
             }
-            if (b?.lencanaClan != null) {
-                LencanaClanBadge(
-                    tag = b.lencanaClan.tag,
-                    tier = b.lencanaClan.tier,
-                    warnaHex = b.lencanaClan.warnaHex,
-                    emblem = b.lencanaClan.emblem,
-                    tinggi = if (juara) 37.dp else 31.dp,
-                )
-            } else if (b != null) {
+            if (b != null) {
                 UserAvatar(
                     avatarUrl = b.avatar.ifBlank { null },
                     name = b.nama,

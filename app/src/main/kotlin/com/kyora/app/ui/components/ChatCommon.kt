@@ -299,6 +299,10 @@ fun ChatBubble(
     onEdit: (() -> Unit)? = null,
     /** Pesan gift: kartunya menggantikan isi gelembung. */
     isiGift: (@Composable () -> Unit)? = null,
+    /** Lencana tambahan di baris badge pengirim (mis. peran Leader/Officer di Chat Clan). */
+    lencanaTambahan: (@Composable () -> Unit)? = null,
+    /** `false` = pesan tidak bisa dibalas: gestur geser dan aksi "Balas" dimatikan (Chat Clan). */
+    bisaBalas: Boolean = true,
 ) {
     val adaStiker = sticker.isNotBlank() && !deleted
     val context = LocalContext.current
@@ -470,7 +474,8 @@ fun ChatBubble(
                             }
                         }
                     }
-                    .pointerInput(pesanId) {
+                    .pointerInput(pesanId, bisaBalas) {
+                        if (!bisaBalas) return@pointerInput
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 if (kotlin.math.abs(geser) > batasGeser * 0.45f) onReply()
@@ -574,7 +579,7 @@ fun ChatBubble(
                                     if (replyName.isNotBlank()) {
                                         Text(
                                             replyName,
-                                            color = com.kyora.app.ui.theme.KyoraPrimary,
+                                            color = com.kyora.app.ui.theme.KyoraForeground,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -608,7 +613,8 @@ fun ChatBubble(
                                     NamaBercentang(
                                         name = authorName,
                                         centang = warnaCentang(authorIsOwner, authorRole, authorTag, authorDevTagStyle, authorAdminTagStyle, authorId),
-                                        color = com.kyora.app.ui.theme.KyoraPrimary,
+                                        // Nama pengirim selalu putih (bukan warna aksen/ungu).
+                                        color = com.kyora.app.ui.theme.KyoraForeground,
                                         fontSize = 14f,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.weight(1f, fill = false),
@@ -632,6 +638,7 @@ fun ChatBubble(
                                         fontSize = 9.5f,
                                         jarakAwal = 0.dp,
                                     )
+                                    lencanaTambahan?.invoke()
                                     LevelChip(authorId, fontSize = 9.5f)
                                 }
                             }
@@ -748,7 +755,7 @@ fun ChatBubble(
             sticker = if (adaStiker) sticker else "",
             onTutup = tutup,
             aksi = buildList {
-                add(AksiPesan("Balas", KyoraIcons.Reply) { onReply() })
+                if (bisaBalas) add(AksiPesan("Balas", KyoraIcons.Reply) { onReply() })
                 if (!deleted && captionAman.isNotBlank()) {
                     add(AksiPesan("Salin teks", KyoraIcons.ContentCopy) { papanKlip.setText(AnnotatedString(caption)) })
                 }

@@ -399,6 +399,14 @@ data class ClanChatMsg(
     val online: Boolean,
     val body: String,
     val createdAt: String,
+    /** Identitas pengirim yang sama dengan Chat Global (badge, tag, bingkai, ID publik). */
+    val publicId: String = "",
+    val userRole: String = "member",
+    val userTag: String = "",
+    val isDeveloper: Boolean = false,
+    val devTagStyle: String = "",
+    val adminTagStyle: String = "",
+    val avatarFrame: String = "",
 )
 
 data class ClanActivityItem(
@@ -1113,7 +1121,7 @@ class ClanApi(private val cloud: KyoraCloud) {
     }
 
     suspend fun getLeaderboard(metric: String, period: String, offset: Int = 0): Result<List<ClanLeaderboardItem>> = runCatching {
-        val data = cloud.clanCall("GET", "/clan/leaderboard?metric=${enc(metric)}&period=${enc(period)}&limit=30&offset=$offset")
+        val data = cloud.clanCall("GET", "/clan/leaderboard?metric=${enc(metric)}&period=${enc(period)}&limit=50&offset=$offset")
             .getJSONObject("data")
         val arr = data.optJSONArray("items") ?: JSONArray()
         (0 until arr.length()).map {
@@ -1193,6 +1201,13 @@ class ClanApi(private val cloud: KyoraCloud) {
                 online = o.optBoolean("online", false),
                 body = o.optString("body"),
                 createdAt = o.optString("created_at"),
+                publicId = o.optString("public_id"),
+                userRole = o.optString("user_role", "member"),
+                userTag = o.optString("user_tag"),
+                isDeveloper = o.optBoolean("is_developer", false),
+                devTagStyle = o.optString("dev_tag_style"),
+                adminTagStyle = o.optString("admin_tag_style"),
+                avatarFrame = o.optString("avatar_frame"),
             )
         }
         onlineCount to msgs

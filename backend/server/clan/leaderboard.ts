@@ -22,30 +22,7 @@ async function peringkatCadangan(
   const clans = (await deps.rows(
     `clans?select=id,name,tag,logo_url,membership_type,created_by&status=eq.active&limit=500`,
   )) as any[];
-  // Buang clan buatan/pimpinan akun staf (developer, pemilik, admin/moderator).
-  const kandidat = new Set<string>();
-  for (const c of clans) if (c.created_by) kandidat.add(String(c.created_by));
-  // deno-lint-ignore no-explicit-any
-  const pemimpin = (await deps.rows(`clan_members?select=clan_id,user_id&role=eq.leader&limit=1000`).catch(() => [])) as any[];
-  for (const m of pemimpin) kandidat.add(String(m.user_id));
-  const stafIds = new Set<string>();
-  if (kandidat.size) {
-    // deno-lint-ignore no-explicit-any
-    const us = (await deps.rows(
-      `users?select=id,role,tag,is_developer&id=in.(${[...kandidat].map(enc).join(",")})&limit=1000`,
-    ).catch(() => [])) as any[];
-    for (const u of us) {
-      const tag = String(u.tag ?? "").trim().toLowerCase();
-      if (u.is_developer === true || String(u.role ?? "").toLowerCase() === "admin" ||
-        ["developer", "moderator", "admin", "owner", "staff", "staf"].includes(tag)) stafIds.add(String(u.id));
-    }
-  }
-  const stafClan = new Set<string>();
-  for (const c of clans) if (c.created_by && stafIds.has(String(c.created_by))) stafClan.add(String(c.id));
-  for (const m of pemimpin) if (stafIds.has(String(m.user_id))) stafClan.add(String(m.clan_id));
-  const clansBersih = clans.filter((c) => !stafClan.has(String(c.id)));
-  clans.length = 0;
-  clans.push(...clansBersih);
+  // Semua clan aktif ikut peringkat — termasuk clan buatan/pimpinan akun staf.
   const ids = clans.map((c) => String(c.id));
   if (!ids.length) {
     return { ok: true, metric, period: "all", total: 0, limit, offset, items: [] };

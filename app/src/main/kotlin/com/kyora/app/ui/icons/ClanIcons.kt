@@ -351,7 +351,7 @@ object ClanIcons {
  * Badge peran yang dibedakan dengan bentuk ikon + warna aksen turunan palet Kyora.
  */
 @Composable
-fun RoleBadgeChip(role: String, modifier: Modifier = Modifier) {
+fun RoleBadgeChip(role: String, modifier: Modifier = Modifier, ringkas: Boolean = false) {
     val (label, icon, tint) = when (role.lowercase()) {
         "leader" -> Triple("Leader", ClanIcons.RoleLeader, Color(0xFFF5C451))
         "officer", "vice", "admiral" -> Triple("Officer", ClanIcons.RoleOfficer, Color(0xFF34D399))
@@ -361,11 +361,11 @@ fun RoleBadgeChip(role: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(tint.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = if (ringkas) 6.dp else 8.dp, vertical = if (ringkas) 2.dp else 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(13.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(label, color = tint, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (ringkas) 11.dp else 13.dp))
+        Spacer(Modifier.width(if (ringkas) 3.dp else 4.dp))
+        Text(label, color = tint, fontSize = if (ringkas) 9.5.sp else 10.5.sp, fontWeight = FontWeight.Bold)
     }
 }

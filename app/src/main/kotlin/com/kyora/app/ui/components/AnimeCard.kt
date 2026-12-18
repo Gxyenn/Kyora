@@ -213,7 +213,6 @@ fun AnimeListRow(
             .fillMaxWidth()
             .padding(horizontal = tepi)
             .kyoraClickable(onClick = onClick)
-            .cahayaLembut(jangkauan = 14.dp, intensitas = 0.11f, geserY = 5.dp)
             .clip(shape)
             .background(KyoraCard)
             .height(IntrinsicSize.Min),
