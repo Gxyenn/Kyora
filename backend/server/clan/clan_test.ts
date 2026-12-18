@@ -17,7 +17,7 @@ import {
   roleSah,
 } from "./permission.ts";
 import { GalatClan, keBalasan } from "./errors.ts";
-import { badgeTier, infoProgresXp, levelDariXp, nextBadgeLevel, xpMinimalLevel } from "./xp.ts";
+import { badgePeringkat, badgeTier, infoProgresXp, levelDariXp, nextBadgeLevel, xpMinimalLevel } from "./xp.ts";
 import { hitungDailyReward } from "./reward.ts";
 import { sanitasiPesan } from "./chat.ts";
 import {
@@ -427,12 +427,20 @@ Deno.test("Fase 3: katalog gacha publik, info gacha butuh anggota, dan tier badg
   assertEquals(rDenied.status, 403);
 
   assertEquals(badgeTier(1), "bulat");
-  assertEquals(badgeTier(10), "perisai");
-  assertEquals(badgeTier(20), "bintang");
-  assertEquals(badgeTier(35), "kristal");
-  assertEquals(badgeTier(50), "mahkota");
-  assertEquals(nextBadgeLevel(1), 10);
-  assertEquals(nextBadgeLevel(50), null);
+  assertEquals(badgeTier(49), "bulat");
+  assertEquals(badgeTier(50), "perisai");
+  assertEquals(badgeTier(100), "bintang");
+  assertEquals(badgeTier(150), "kristal");
+  assertEquals(badgeTier(200), "mahkota");
+  assertEquals(badgeTier(250), "mahkota");
+  assertEquals(badgePeringkat(1), 1);
+  assertEquals(badgePeringkat(10), 2);
+  assertEquals(badgePeringkat(49), 5);
+  assertEquals(badgePeringkat(50), 1);
+  assertEquals(badgePeringkat(250), 5);
+  assertEquals(nextBadgeLevel(1), 50);
+  assertEquals(nextBadgeLevel(99), 100);
+  assertEquals(nextBadgeLevel(200), null);
 });
 
 Deno.test("Fase 4: identitas check, ganti nama/tag, dan bulletin", async () => {

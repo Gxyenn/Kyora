@@ -72,21 +72,9 @@ internal fun parseWarnaHex(hex: String?, fallback: Color): Color {
 }
 
 /** Warna dasar otomatis berdasarkan Level Clan (bila belum memasang warna gacha). */
-internal fun warnaLevelClan(level: Int): Color = when {
-    level >= 50 -> Color(0xFFF43F5E)
-    level >= 35 -> Color(0xFFF59E0B)
-    level >= 20 -> Color(0xFF7052E8)
-    level >= 10 -> Color(0xFF38BDF8)
-    else -> Color(0xFF64748B)
-}
+internal fun warnaLevelClan(level: Int): Color = parseWarnaHex(hexLevelClan(level), Color(0xFF64748B))
 
-internal fun hexLevelClan(level: Int): String = when {
-    level >= 50 -> "#F43F5E"
-    level >= 35 -> "#F59E0B"
-    level >= 20 -> "#7052E8"
-    level >= 10 -> "#38BDF8"
-    else -> "#64748B"
-}
+internal fun hexLevelClan(level: Int): String = warnaTingkatClan(indeksTingkatClan(level))
 
 /** Warna identitas aktif clan: utamakan warna gacha terpasang, lalu warna evolusi level clan. */
 @Composable
@@ -105,20 +93,46 @@ internal fun tierDariSeed(seed: String): String = when (Math.floorMod(seed.hashC
     else -> "mahkota"
 }
 
-internal fun tierDariLevel(level: Int): String = when {
-    level >= 50 -> "mahkota"
-    level >= 35 -> "kristal"
-    level >= 20 -> "bintang"
-    level >= 10 -> "perisai"
-    else -> "bulat"
+/** Style badge baru terbuka tiap kelipatan 50 level: Lv 1 / 50 / 100 / 150 / 200. */
+internal const val LEVEL_PER_STYLE_CLAN = 50
+internal const val LEVEL_MAKS_CLAN = 250
+
+private val URUTAN_TIER_CLAN = listOf("bulat", "perisai", "bintang", "kristal", "mahkota")
+private val NAMA_TINGKAT_CLAN = listOf("Dasar", "Perisai", "Bintang", "Kristal", "Imperial")
+private val WARNA_TINGKAT_CLAN = listOf("#64748B", "#38BDF8", "#7052E8", "#F59E0B", "#F43F5E")
+
+internal fun indeksTingkatClan(level: Int): Int =
+    (level.coerceAtLeast(1) / LEVEL_PER_STYLE_CLAN).coerceIn(0, URUTAN_TIER_CLAN.lastIndex)
+
+internal fun tierDariLevel(level: Int): String = URUTAN_TIER_CLAN[indeksTingkatClan(level)]
+
+internal fun namaTingkatLevelClan(level: Int): String = NAMA_TINGKAT_CLAN[indeksTingkatClan(level)]
+
+/** Level pertama style ke-[indeks] (0 = Dasar di Lv.1). */
+internal fun levelAwalTingkatClan(indeks: Int): Int = if (indeks <= 0) 1 else indeks * LEVEL_PER_STYLE_CLAN
+
+internal fun kodeTingkatClan(indeks: Int): String = URUTAN_TIER_CLAN[indeks.coerceIn(0, URUTAN_TIER_CLAN.lastIndex)]
+internal fun namaTingkatClan(indeks: Int): String = NAMA_TINGKAT_CLAN[indeks.coerceIn(0, NAMA_TINGKAT_CLAN.lastIndex)]
+internal fun warnaTingkatClan(indeks: Int): String = WARNA_TINGKAT_CLAN[indeks.coerceIn(0, WARNA_TINGKAT_CLAN.lastIndex)]
+internal val JUMLAH_TINGKAT_CLAN: Int get() = URUTAN_TIER_CLAN.size
+
+/** Peringkat badge 1–5 (I–V) di dalam style aktif; naik tiap 10 level. */
+internal fun peringkatBadgeClan(level: Int): Int {
+    val lv = level.coerceAtLeast(1)
+    val awal = indeksTingkatClan(lv) * LEVEL_PER_STYLE_CLAN
+    return ((lv - awal) / 10 + 1).coerceIn(1, 5)
 }
 
-internal fun namaTingkatLevelClan(level: Int): String = when {
-    level >= 50 -> "Imperial"
-    level >= 35 -> "Mahkota"
-    level >= 20 -> "Kristal"
-    level >= 10 -> "Perisai"
-    else -> "Dasar"
+internal fun romawiPeringkat(n: Int): String = when (n.coerceIn(1, 5)) { 1 -> "I"; 2 -> "II"; 3 -> "III"; 4 -> "IV"; else -> "V" }
+
+/** Contoh: "Perisai III". */
+internal fun namaBadgeLengkapClan(level: Int): String =
+    "${namaTingkatLevelClan(level)} ${romawiPeringkat(peringkatBadgeClan(level))}"
+
+/** Level berikutnya yang membuka style baru, atau null bila sudah tertinggi. */
+internal fun levelStyleBerikutnyaClan(level: Int): Int? {
+    val i = indeksTingkatClan(level)
+    return if (i >= URUTAN_TIER_CLAN.lastIndex) null else levelAwalTingkatClan(i + 1)
 }
 
 private fun campurWarnaBadge(a: Color, b: Color, t: Float): Color = Color(

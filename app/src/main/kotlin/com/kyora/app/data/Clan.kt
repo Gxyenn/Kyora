@@ -672,14 +672,6 @@ class ClanApi(private val cloud: KyoraCloud) {
         parseClan(data.getJSONObject("clan"))
     }
 
-    suspend fun updateSettings(clanId: String, cooldown: Int, maxInvites: Int): Result<Unit> = runCatching {
-        val body = JSONObject()
-            .put("invite_cooldown_seconds", cooldown)
-            .put("max_active_invites", maxInvites)
-        cloud.clanCall("PATCH", "/clan/$clanId/settings", body)
-        Unit
-    }
-
     suspend fun getClanProfile(clanId: String): Result<ClanProfileData> = runCatching {
         val data = cloud.clanCall("GET", "/clan/$clanId/profile").getJSONObject("data")
         val c = parseClan(data.getJSONObject("clan"))

@@ -90,7 +90,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private enum class ClanAtasTab { BERANDA, GACHA }
+private enum class ClanAtasTab { BERANDA, GACHA, KELOLA }
 
 /** Ubah timestamp ISO server menjadi kalimat relatif ("2 jam lalu"). */
 internal fun waktuRelatifIso(iso: String): String {
@@ -154,7 +154,6 @@ fun ClanHubScreen(
     var detailClanId by remember { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showIconPreview by remember { mutableStateOf(false) }
-    var showKelola by remember { mutableStateOf(false) }
 
     var myData by remember { mutableStateOf<ClanMeData?>(null) }
     var myLoading by remember { mutableStateOf(true) }
@@ -236,6 +235,7 @@ fun ClanHubScreen(
                     items = listOf(
                         ClanAtasTab.BERANDA.name to "Beranda",
                         ClanAtasTab.GACHA.name to "Gacha",
+                        ClanAtasTab.KELOLA.name to "Kelola",
                     ),
                     selected = tab.name,
                     onSelect = { kode -> ClanAtasTab.entries.firstOrNull { it.name == kode }?.let { tab = it } },
@@ -255,7 +255,7 @@ fun ClanHubScreen(
                             refreshKey = refreshKey,
                             onOpenProfile = onOpenProfile,
                             onOpenDetail = { detailClanId = it },
-                            onOpenKelola = { showKelola = true },
+                            onOpenKelola = { tab = ClanAtasTab.KELOLA },
                             onChanged = { refreshKey++ },
                         )
                         ClanAtasTab.GACHA -> ClanGachaTab(
@@ -263,6 +263,16 @@ fun ClanHubScreen(
                             myData = aktif,
                             refreshKey = refreshKey,
                             onChanged = { refreshKey++ },
+                        )
+                        ClanAtasTab.KELOLA -> KelolaClanTab(
+                            api = api,
+                            myData = aktif,
+                            onChanged = { refreshKey++ },
+                            onLeftOrDisbanded = {
+                                tab = ClanAtasTab.BERANDA
+                                refreshKey++
+                            },
+                            onOpenGacha = { tab = ClanAtasTab.GACHA },
                         )
                     }
                 } else ClanBerandaTab(
@@ -277,25 +287,6 @@ fun ClanHubScreen(
                 )
             }
         }
-    }
-
-    val dataKelola = myData
-    if (showKelola && dataKelola?.clan != null) {
-        KelolaClanSheet(
-            api = api,
-            myData = dataKelola,
-            onDismiss = { showKelola = false },
-            onChanged = { refreshKey++ },
-            onLeftOrDisbanded = {
-                showKelola = false
-                tab = ClanAtasTab.BERANDA
-                refreshKey++
-            },
-            onOpenTutorial = {
-                showKelola = false
-                showIconPreview = true
-            },
-        )
     }
 
     if (showCreateDialog) {
@@ -700,7 +691,7 @@ internal fun ClanDetailView(
                     clan = p.clan.copy(memberCount = p.memberCount),
                     level = p.progression.level,
                     progress = p.progression.progress,
-                    xpLabel = if (p.progression.level >= 50) "Level maksimum tercapai"
+                    xpLabel = if (p.progression.level >= LEVEL_MAKS_CLAN) "Level maksimum tercapai"
                     else "${formatRupiah(p.progression.xp)} / ${formatRupiah(p.progression.nextLevelXp)} EXP ke Lv ${p.progression.level + 1}",
                     weeklyXp = p.weeklyXp,
                     weeklyRank = p.weeklyRank,

@@ -16,23 +16,33 @@ import {
   wajibUuid,
 } from "./validation.ts";
 
-export const LEVEL_MAKS = 50;
+export const LEVEL_MAKS = 250;
 
-/** Tier bentuk badge clan sesuai level: bulat/perisai/bintang/kristal/mahkota. */
+/** Style badge baru terbuka setiap kelipatan 50 level. */
+export const LEVEL_PER_STYLE = 50;
+/** Di dalam satu style, badge peringkat (I–V) naik setiap 10 level. */
+export const LEVEL_PER_PERINGKAT = 10;
+
+const URUTAN_TIER = ["bulat", "perisai", "bintang", "kristal", "mahkota"];
+
+/** Tier bentuk badge clan: style baru tiap 50 level (Lv 1, 50, 100, 150, 200). */
 export function badgeTier(level: number): string {
-  if (level >= 50) return "mahkota";
-  if (level >= 35) return "kristal";
-  if (level >= 20) return "bintang";
-  if (level >= 10) return "perisai";
-  return "bulat";
+  const idx = Math.min(URUTAN_TIER.length - 1, Math.floor(Math.max(1, level) / LEVEL_PER_STYLE));
+  return URUTAN_TIER[idx];
 }
 
+/** Peringkat badge (1–5 = I–V) di dalam style aktif, naik tiap 10 level. */
+export function badgePeringkat(level: number): number {
+  const lv = Math.max(1, level);
+  const awal = Math.min(URUTAN_TIER.length - 1, Math.floor(lv / LEVEL_PER_STYLE)) * LEVEL_PER_STYLE;
+  return Math.min(5, Math.floor((lv - awal) / LEVEL_PER_PERINGKAT) + 1);
+}
+
+/** Level berikutnya yang membuka style baru, atau null bila sudah style tertinggi. */
 export function nextBadgeLevel(level: number): number | null {
-  if (level < 10) return 10;
-  if (level < 20) return 20;
-  if (level < 35) return 35;
-  if (level < 50) return 50;
-  return null;
+  const idx = Math.floor(Math.max(1, level) / LEVEL_PER_STYLE);
+  if (idx >= URUTAN_TIER.length - 1) return null;
+  return (idx + 1) * LEVEL_PER_STYLE;
 }
 
 /** Label tier badge clan (sama dengan `kyora_clan_badge_tier` di migrasi). */
@@ -46,11 +56,11 @@ export const LABEL_TIER: Record<string, string> = {
 
 /** Rentang tampilan tingkat di tab Level (batas mengikuti ambang `badgeTier`). */
 export const GRUP_LEVEL: { badge_tier: string; label: string; from: number; to: number }[] = [
-  { badge_tier: "bulat", label: "TINGKAT DASAR · LV 1-9", from: 1, to: 9 },
-  { badge_tier: "perisai", label: "TINGKAT PERISAI · LV 10-19", from: 10, to: 19 },
-  { badge_tier: "bintang", label: "TINGKAT BINTANG · LV 20-34", from: 20, to: 34 },
-  { badge_tier: "kristal", label: "TINGKAT KRISTAL · LV 35-49", from: 35, to: 49 },
-  { badge_tier: "mahkota", label: "TINGKAT MAHKOTA · LV 50", from: 50, to: 50 },
+  { badge_tier: "bulat", label: "TINGKAT DASAR · LV 1-49", from: 1, to: 49 },
+  { badge_tier: "perisai", label: "TINGKAT PERISAI · LV 50-99", from: 50, to: 99 },
+  { badge_tier: "bintang", label: "TINGKAT BINTANG · LV 100-149", from: 100, to: 149 },
+  { badge_tier: "kristal", label: "TINGKAT KRISTAL · LV 150-199", from: 150, to: 199 },
+  { badge_tier: "mahkota", label: "TINGKAT MAHKOTA · LV 200-250", from: 200, to: 250 },
 ];
 
 /** Kuota wakil per level — sama dengan `kyora_clan_role_quota(p_level, 'vice')` = 1. */
@@ -72,6 +82,7 @@ export function daftarLevelClan(currentLevel: number, maxMembers: number) {
         name: LABEL_TIER[tier] ?? tier,
         badge_tier: tier,
         badge_label: LABEL_TIER[tier] ?? tier,
+        badge_peringkat: badgePeringkat(l),
         min_xp: minXp,
         next_xp: nextXp,
         max_members: Math.max(1, maxMembers),

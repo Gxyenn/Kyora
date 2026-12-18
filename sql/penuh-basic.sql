@@ -2999,14 +2999,6 @@ BEGIN
     END IF;
   END IF;
 
-  SELECT count(*) INTO v_active_invites
-  FROM public.clan_invites
-  WHERE clan_id = p_clan_id AND status = 'pending';
-
-  IF v_active_invites >= v_settings.max_active_invites THEN
-    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Batas undangan aktif clan sudah penuh.');
-  END IF;
-
   INSERT INTO public.clan_invites (clan_id, inviter_id, invitee_id)
   VALUES (p_clan_id, p_actor, p_invitee_id)
   RETURNING id INTO v_invite_id;
@@ -3490,7 +3482,7 @@ DECLARE
   v_lvl INTEGER := 1;
   v_xp BIGINT := greatest(coalesce(p_xp, 0), 0);
 BEGIN
-  WHILE v_lvl < 50 AND v_xp >= (500::BIGINT * v_lvl * (v_lvl + 1)) LOOP
+  WHILE v_lvl < 250 AND v_xp >= (500::BIGINT * v_lvl * (v_lvl + 1)) LOOP
     v_lvl := v_lvl + 1;
   END LOOP;
   RETURN v_lvl;
@@ -6060,10 +6052,10 @@ CREATE OR REPLACE FUNCTION public.kyora_clan_badge_tier(p_level INTEGER)
 RETURNS TEXT
 LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
-    WHEN coalesce(p_level, 1) >= 50 THEN 'mahkota'
-    WHEN coalesce(p_level, 1) >= 35 THEN 'kristal'
-    WHEN coalesce(p_level, 1) >= 20 THEN 'bintang'
-    WHEN coalesce(p_level, 1) >= 10 THEN 'perisai'
+    WHEN coalesce(p_level, 1) >= 200 THEN 'mahkota'
+    WHEN coalesce(p_level, 1) >= 150 THEN 'kristal'
+    WHEN coalesce(p_level, 1) >= 100 THEN 'bintang'
+    WHEN coalesce(p_level, 1) >= 50 THEN 'perisai'
     ELSE 'bulat'
   END;
 $$;

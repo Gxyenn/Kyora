@@ -167,10 +167,10 @@ internal fun BentukBadgeClan(tier: String, warna: Color, ukuran: Dp = 56.dp) {
 internal fun BentukBadgeSheet(level: Int, tier: String, onDismiss: () -> Unit) {
     val tiers = listOf(
         Triple("bulat", 1, "Bulat"),
-        Triple("perisai", 10, "Perisai"),
-        Triple("bintang", 20, "Bintang"),
-        Triple("kristal", 35, "Kristal"),
-        Triple("mahkota", 50, "Mahkota"),
+        Triple("perisai", 50, "Perisai"),
+        Triple("bintang", 100, "Bintang"),
+        Triple("kristal", 150, "Kristal"),
+        Triple("mahkota", 200, "Mahkota"),
     )
     KyoraSheet(onDismiss = onDismiss, permukaanKaca = true) {
         SheetHeader("Bentuk Badge Clan", "Level $level · ${labelTier(tier)}", ClanIcons.CosmeticBadge)
@@ -533,10 +533,10 @@ internal fun ClanGachaTab(
                     )
                     val daftarTier = listOf(
                         Triple("bulat", 1, "Bulat"),
-                        Triple("perisai", 10, "Perisai"),
-                        Triple("bintang", 20, "Bintang"),
-                        Triple("kristal", 35, "Kristal"),
-                        Triple("mahkota", 50, "Mahkota"),
+                        Triple("perisai", 50, "Perisai"),
+                        Triple("bintang", 100, "Bintang"),
+                        Triple("kristal", 150, "Kristal"),
+                        Triple("mahkota", 200, "Mahkota"),
                     )
                     val tierLevelSekarang = tierDariLevel(clan.level)
                     daftarTier.forEach { (kode, minLv, nama) ->

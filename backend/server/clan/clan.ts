@@ -382,48 +382,6 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       return deps.ok({ clan: bentukClan(clans[0], counts.get(clanId) ?? 0) });
     }
 
-    const matchSettings = path.match(/^\/clan\/([^/]+)\/settings$/);
-    if (matchSettings && method === "PATCH") {
-      const me = await deps.identify(req);
-      wajibLogin(me);
-      const clanId = wajibUuid(matchSettings[1], "ID clan");
-      const body = await deps.readBody();
-
-      let p_invite_cooldown_seconds: number | null = null;
-      let p_max_active_invites: number | null = null;
-
-      if (body.invite_cooldown_seconds !== undefined) {
-        const n = Number(body.invite_cooldown_seconds);
-        if (!Number.isInteger(n) || n < 0 || n > 3600) {
-          throw tidakValid("Cooldown undangan harus 0–3600 detik.");
-        }
-        p_invite_cooldown_seconds = n;
-      }
-      if (body.max_active_invites !== undefined) {
-        const n = Number(body.max_active_invites);
-        if (!Number.isInteger(n) || n < 1 || n > 100) {
-          throw tidakValid("Batas undangan aktif harus 1–100.");
-        }
-        p_max_active_invites = n;
-      }
-
-      if (p_invite_cooldown_seconds === null && p_max_active_invites === null) {
-        throw tidakValid("Tidak ada pengaturan yang dikirim.");
-      }
-
-      cekRpcOk(
-        await deps.rpcJson("kyora_clan_update_settings", {
-          p_actor: me.sub,
-          p_clan_id: clanId,
-          p_invite_cooldown_seconds,
-          p_max_active_invites,
-        }),
-        "Gagal memperbarui pengaturan clan.",
-      );
-      const settingsRows = await deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`);
-      return deps.ok({ settings: settingsRows[0] ?? null });
-    }
-
     const matchDisband = path.match(/^\/clan\/([^/]+)\/disband$/);
     if (matchDisband && method === "POST") {
       const me = await deps.identify(req);

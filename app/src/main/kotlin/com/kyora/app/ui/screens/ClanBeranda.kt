@@ -132,7 +132,7 @@ internal fun ClanSayaBeranda(
     val bisaKelola = myData.role == "leader" || myData.role == "vice" ||
         myData.role == "admiral" || myData.role == "officer"
     val level = profil?.progression?.level ?: clan.level
-    val xpLabel = if (level >= 50) {
+    val xpLabel = if (level >= LEVEL_MAKS_CLAN) {
         "Level maksimum tercapai"
     } else {
         "${formatRupiah(profil?.progression?.xp ?: 0L)} / ${formatRupiah(profil?.progression?.nextLevelXp ?: 0L)} EXP ke Lv ${level + 1}"

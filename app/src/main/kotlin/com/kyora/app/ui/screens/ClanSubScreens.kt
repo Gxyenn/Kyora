@@ -371,7 +371,6 @@ internal fun ClanSettingsTab(
     var desc by remember(clan.id) { mutableStateOf(clan.description) }
     var memType by remember(clan.id) { mutableStateOf(clan.membershipType) }
     var minLevel by remember(clan.id) { mutableStateOf(clan.minLevel.toString()) }
-    var maxInv by remember(settings) { mutableStateOf((settings?.maxActiveInvites ?: 20).toString()) }
     var inviteUserId by remember { mutableStateOf("") }
     var unggahBanner by remember { mutableStateOf(false) }
     var mengunggah by remember { mutableStateOf(false) }
@@ -459,39 +458,6 @@ internal fun ClanSettingsTab(
                                 }
                             }
                             .padding(vertical = 11.dp),
-                    )
-                }
-            }
-        }
-
-        if (permissions.contains("edit_settings")) {
-            item {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(ClanKaca).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("Batas Undangan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = maxInv, onValueChange = { maxInv = it.filter(Char::isDigit) }, label = { Text("Maks undangan aktif") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.weight(1f))
-                    }
-                    Text(
-                        "Simpan Pengaturan",
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(50))
-                            .background(ClanUnguPenuh)
-                            .kyoraClickable {
-                                scope.launch {
-                                    api.updateSettings(clan.id, 0, maxInv.toIntOrNull() ?: 20)
-                                        .onSuccess { Toast.makeText(ctx, "Pengaturan disimpan", Toast.LENGTH_SHORT).show(); onUpdated() }
-                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
-                                }
-                            }
-                            .padding(vertical = 10.dp),
                     )
                 }
             }
