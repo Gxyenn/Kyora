@@ -113,11 +113,6 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    /** Ukuran UI tidak ikut pengaturan DPI / ukuran font HP (lihat [kunciUkuranUi]). */
-    override fun attachBaseContext(newBase: android.content.Context) {
-        super.attachBaseContext(com.kyora.app.ui.theme.kunciUkuranUi(newBase))
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -126,19 +121,8 @@ class MainActivity : ComponentActivity() {
         PushNotifier.bersihkanRingkasan(this)
         PushRouter.isiDari(intent)
         setContent {
-            val dm = resources.displayMetrics
-            val lebarPx = minOf(dm.widthPixels, dm.heightPixels).toFloat()
-            val basisDp = if (resources.configuration.smallestScreenWidthDp >= 600) 600f else 390f
-            val densityTetap = androidx.compose.ui.unit.Density(
-                density = (lebarPx / basisDp).coerceIn(1.5f, 4.5f),
-                fontScale = 1f,
-            )
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalDensity provides densityTetap,
-            ) {
-                KyoraTheme {
-                    KyoraApp()
-                }
+            KyoraTheme {
+                KyoraApp()
             }
         }
         pakaiRefreshRateTerbaik()

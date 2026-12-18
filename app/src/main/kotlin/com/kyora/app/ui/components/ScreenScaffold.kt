@@ -50,6 +50,7 @@ import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.safeAreaHorizontal
 
 /** Kepala ringkas: tombol kembali sejajar dengan isinya, supaya daftar mendapat ruang lega. */
 @Composable
@@ -62,6 +63,7 @@ fun KyoraCompactHeader(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
+            .safeAreaHorizontal()
             .padding(top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -219,9 +221,14 @@ fun PagedAnimeGrid(
     gridState: LazyGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() },
     header: (@Composable () -> Unit)? = null,
     /** Jarak tepi kisi. Layar yang sudah punya padding sendiri bisa mengosongkan sisi kiri/kanan. */
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
+    contentPadding: PaddingValues = PaddingValues(
+        start = com.kyora.app.ui.theme.LocalKyoraDimens.current.paddingLayar,
+        end = com.kyora.app.ui.theme.LocalKyoraDimens.current.paddingLayar,
+        bottom = com.kyora.app.ui.theme.ruangBawahNavbar(),
+    ),
     onEndReached: suspend () -> Unit,
 ) {
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     val shouldLoadMore by remember {
         derivedStateOf {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -235,13 +242,13 @@ fun PagedAnimeGrid(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(dimens.kolomGridAnime),
         state = gridState,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        // Jarak sama dengan AnimeGridStatic (Beranda) dan AnimeGridSkeleton: 13 dp / 16 dp.
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        // Jarak sama dengan AnimeGridStatic (Beranda) dan AnimeGridSkeleton: proporsional.
+        horizontalArrangement = Arrangement.spacedBy(if (dimens.kompak) 10.dp else 13.dp),
+        verticalArrangement = Arrangement.spacedBy(if (dimens.kompak) 12.dp else 16.dp),
     ) {
         if (header != null) {
             item(span = { GridItemSpan(maxLineSpan) }) { header() }
@@ -332,16 +339,17 @@ fun PagedAnimeList(
     // `skipFirst` dipakai Browse: item pertama tampil sebagai kartu unggulan di [header].
     val rows = if (skipFirst) pager.items.drop(1) else pager.items
 
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().lebarkan(16.dp),
-        contentPadding = PaddingValues(bottom = 108.dp),
+        modifier = modifier.fillMaxSize().lebarkan(dimens.paddingLayar),
+        contentPadding = PaddingValues(bottom = com.kyora.app.ui.theme.ruangBawahNavbar()),
         // Jarak antar kartu; garis pemisah lama dihapus karena tiap baris kini punya kartunya
         // sendiri — daftar jadi terlihat rapi dan setiap judul mudah dibedakan.
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (header != null) {
-            item { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
+            item { Box(Modifier.padding(horizontal = dimens.paddingLayar)) { header() } }
         }
 
         itemsIndexed(

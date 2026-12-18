@@ -98,11 +98,14 @@ fun LibraryScreen(
         if (repo.lengkapiBookmark()) favourites = repo.favourites()
     }
 
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val padLayar = dimens.paddingLayar
+    val ruangBawah = com.kyora.app.ui.theme.ruangBawahNavbar()
     Column(
         Modifier
             .fillMaxSize()
             .kyoraAmbientGlow()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = padLayar)
     ) {
         // Ringkas: tanpa garis aksen dan tanpa keterangan "N bookmark" — judul saja.
         com.kyora.app.ui.components.KyoraPageTitle(title = "Koleksi", ringkas = true)
@@ -142,8 +145,8 @@ fun LibraryScreen(
                 )
             } else {
                 LazyColumn(
-                    Modifier.fillMaxSize().lebarkan(16.dp),
-                    contentPadding = PaddingValues(bottom = 128.dp),
+                    Modifier.fillMaxSize().lebarkan(padLayar),
+                    contentPadding = PaddingValues(bottom = ruangBawah),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(favourites, key = { it.slug }) { anime ->
@@ -161,7 +164,7 @@ fun LibraryScreen(
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 128.dp),
+                    contentPadding = PaddingValues(bottom = ruangBawah),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     items(history, key = { it.episodeSlug }) { entry ->
@@ -188,15 +191,17 @@ private fun KoleksiTab(
     modifier: Modifier = Modifier,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     Row(
         modifier
+            .heightIn(min = dimens.tabTinggiMin)
             .clip(RoundedCornerShape(13.dp))
             .then(
                 if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 else Modifier
             )
             .clickable { onClick() }
-            .padding(vertical = 11.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -212,9 +217,11 @@ private fun KoleksiTab(
         Text(
             label,
             color = if (selected) Color.White else KyoraMutedForeground,
-            fontSize = 12.sp,
+            fontSize = dimens.tabFontSp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

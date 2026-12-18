@@ -614,7 +614,9 @@ fun ChatManagerScreen(
             }
         }
 
-        Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
+        if (!dalamPopup) {
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
+        }
     }
 
     hapusTarget?.let { target ->
@@ -842,11 +844,12 @@ private fun BarisOrang(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val dimensOrang = com.kyora.app.ui.theme.LocalKyoraDimens.current
         Box {
             UserAvatar(
                 avatar,
                 nama,
-                size = 50.dp,
+                size = dimensOrang.chatAvatar,
                 frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(id, frameStyle),
             )
             TitikStatusAvatar(id)
@@ -992,11 +995,12 @@ private fun BarisTeman(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val dimensTeman = com.kyora.app.ui.theme.LocalKyoraDimens.current
         Box {
             UserAvatar(
                 entry.avatarUrl,
                 entry.name,
-                size = 50.dp,
+                size = dimensTeman.chatAvatar,
                 frameStyle = kodeBingkaiUntuk(entry.userId, entry.avatarFrame.ifBlank { null }),
             )
             TitikStatusAvatar(entry.userId)
@@ -1054,6 +1058,7 @@ private fun LencanaBelumDibaca(jumlah: Int) {
 /** Satu baris room Chat Global. */
 @Composable
 private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
+    val dimensRoom = com.kyora.app.ui.theme.LocalKyoraDimens.current
     val ikon = if (room.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble
     Row(
         Modifier
@@ -1067,8 +1072,8 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
     ) {
         Box(
             Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .size(dimensRoom.chatAvatar)
+                .clip(RoundedCornerShape(16.dp))
                 .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
@@ -1076,7 +1081,7 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
                 ikon,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(23.dp),
+                modifier = Modifier.size(dimensRoom.chatAvatar * 0.48f),
             )
         }
         Spacer(Modifier.width(11.dp))

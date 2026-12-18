@@ -994,12 +994,16 @@ fun BannerPremium(
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val medaliLuar = if (dimens.kompak) 46.dp else 54.dp
+    val medaliCincin = if (dimens.kompak) 42.dp else 48.dp
+    val medaliInti = if (dimens.kompak) 35.dp else 40.dp
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Medali: cincin berputar + pendar berdenyut + ikon centang bergoyang.
-            Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(medaliLuar), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
-                        .size(54.dp)
+                        .size(medaliLuar)
                         .graphicsLayer {
                             scaleX = 0.9f + 0.18f * denyut
                             scaleY = 0.9f + 0.18f * denyut
@@ -1010,7 +1014,7 @@ fun BannerPremium(
                 )
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .size(medaliCincin)
                         .graphicsLayer { rotationZ = putar * 360f }
                         .drawBehind {
                             drawCircle(
@@ -1030,7 +1034,7 @@ fun BannerPremium(
                 )
                 Box(
                     Modifier
-                        .size(40.dp)
+                        .size(medaliInti)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFF8A92FF), unguGelap))),
                     contentAlignment = Alignment.Center,
@@ -1039,29 +1043,29 @@ fun BannerPremium(
                         KyoraIcons.Verified,
                         null,
                         tint = Color.White,
-                        modifier = Modifier.size(23.dp).graphicsLayer { rotationZ = -8f + 16f * denyut },
+                        modifier = Modifier.size(if (dimens.kompak) 20.dp else 23.dp).graphicsLayer { rotationZ = -8f + 16f * denyut },
                     )
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(if (dimens.kompak) 10.dp else 12.dp))
             Column(Modifier.weight(1f)) {
                 if (aktif) {
                     Text(
                         "Kamu sedang Premium",
                         color = KyoraForeground,
-                        fontSize = 15.sp,
+                        fontSize = if (dimens.kompak) 14.sp else 15.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 } else {
-                    TeksKilau("Unlock Kyora Premium", fontSize = 15.sp)
+                    TeksKilau("Unlock Kyora Premium", fontSize = if (dimens.kompak) 14.sp else 15.sp)
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (sisa != null) "Sisa $sisa" else "Mulai Rp5.000 · semua fitur terbuka",
                     color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 11.5.sp,
+                    fontSize = if (dimens.kompak) 11.sp else 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1076,14 +1080,16 @@ fun BannerPremium(
                     }
                     .clip(RoundedCornerShape(50))
                     .background(Brush.horizontalGradient(listOf(Color.White, Color(0xFFD9DDFF))))
-                    .padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                    .padding(start = if (dimens.kompak) 11.dp else 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     if (aktif) "Tambah" else "Beli",
                     color = unguGelap,
-                    fontSize = 12.sp,
+                    fontSize = if (dimens.kompak) 11.5.sp else 12.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 Icon(KyoraIcons.ChevronRight, null, tint = unguGelap, modifier = Modifier.size(16.dp))
             }

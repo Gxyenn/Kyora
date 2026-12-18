@@ -289,6 +289,9 @@ fun HomeScreen(
         RevealBeranda.jendelaAwal = false
     }
 
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val padLayar = dimens.paddingLayar
+    val ruangBawah = com.kyora.app.ui.theme.ruangBawahNavbar()
     Box(
         Modifier
             .fillMaxSize()
@@ -298,7 +301,7 @@ fun HomeScreen(
             Modifier.fillMaxSize(),
             // Posisi gulir beranda juga dipertahankan saat membuka detail lalu kembali.
             state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(start = padLayar, end = padLayar, top = 0.dp, bottom = ruangBawah),
         ) {
             item {
                 Reveal("header") {
@@ -572,19 +575,22 @@ private fun UpdateTerbaru(
                 fontSize = 12.sp,
                 modifier = Modifier.padding(vertical = 18.dp),
             )
-            else -> androidx.compose.foundation.lazy.LazyRow(
-                // Melebar 16dp ke kiri-kanan (menembus padding halaman) supaya cahaya lembut
-                // kartu pertama/terakhir tidak terpotong di tepi baris.
-                modifier = Modifier.layout { ukur, batas ->
-                    val ekstra = 16.dp.roundToPx()
-                    val p = ukur.measure(batas.copy(maxWidth = batas.maxWidth + ekstra * 2))
-                    layout(p.width - ekstra * 2, p.height) { p.place(-ekstra, 0) }
-                },
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-            ) {
-                val daftar = state.items.take(18)
-                items(daftar.size) { i -> KartuUpdate(daftar[i], kecil = true) { onOpenAnime(daftar[i]) } }
+            else -> {
+                val padLayar = com.kyora.app.ui.theme.LocalKyoraDimens.current.paddingLayar
+                androidx.compose.foundation.lazy.LazyRow(
+                    // Melebar selebar padding halaman ke kiri-kanan supaya cahaya lembut
+                    // kartu pertama/terakhir tidak terpotong di tepi baris.
+                    modifier = Modifier.layout { ukur, batas ->
+                        val ekstra = padLayar.roundToPx()
+                        val p = ukur.measure(batas.copy(maxWidth = batas.maxWidth + ekstra * 2))
+                        layout(p.width - ekstra * 2, p.height) { p.place(-ekstra, 0) }
+                    },
+                    contentPadding = PaddingValues(start = padLayar, end = padLayar, bottom = 16.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) {
+                    val daftar = state.items.take(18)
+                    items(daftar.size) { i -> KartuUpdate(daftar[i], kecil = true) { onOpenAnime(daftar[i]) } }
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -774,6 +780,7 @@ private fun HomeHeader(
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-0.4).sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 // Deskripsi diganti ikon mini: riwayat & bookmark — dengan angka masing-masing.
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -874,10 +881,11 @@ private fun ChatTicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Tanpa clip di sekeliling avatar: bingkainya harus tampil utuh.
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                UserAvatar(chat.author, size = 36.dp)
+            val dimensTicker = com.kyora.app.ui.theme.LocalKyoraDimens.current
+            Box(Modifier.size(if (dimensTicker.kompak) 46.dp else 50.dp), contentAlignment = Alignment.Center) {
+                UserAvatar(chat.author, size = if (dimensTicker.kompak) 32.dp else 36.dp)
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(if (dimensTicker.kompak) 8.dp else 10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -891,15 +899,17 @@ private fun ChatTicker(
                         color = KyoraForeground,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
                     )
-                    Spacer(Modifier.width(7.dp))
+                    Spacer(Modifier.width(6.dp))
                     com.kyora.app.ui.components.LencanaPeran(
                         isOwner = author.isOwner,
                         role = author.role,
                         tag = author.tag,
                         devTagStyle = author.devTagStyle,
                         adminTagStyle = author.adminTagStyle,
-                        fontSize = 6.5f,
+                        fontSize = 9.5f,
                         userId = author.id,
                         levelRank = author.levelRank,
                         donorRank = author.donorRank,

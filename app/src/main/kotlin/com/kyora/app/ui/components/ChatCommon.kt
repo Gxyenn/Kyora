@@ -33,6 +33,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -88,6 +90,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.LocalKyoraDimens
 import com.kyora.app.ui.theme.TemaChat
 import com.kyora.app.ui.theme.temaChat
 
@@ -98,9 +101,6 @@ import com.kyora.app.ui.theme.temaChat
  *  keduanya berperilaku persis sama: gelembung kiri/kanan, geser untuk balas, tekan lama untuk
  *  daftar aksi, kutipan yang bisa ditekan, dan foto yang bisa digeser.
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
-
-/** Ukuran tampil maksimum satu gambar di dalam gelembung. */
-private val FOTO_LEBAR = 180.dp
 
 /** Lampiran yang belum dikirim (masih di atas kolom tulis). */
 data class Lampiran(
@@ -357,6 +357,26 @@ fun ChatBubble(
         masuk.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 340f))
     }
 
+    val dimens = LocalKyoraDimens.current
+    val avatarSize = dimens.chatAvatar
+    val avatarSlotWidth = dimens.chatAvatarSlot
+    val marginLawan = dimens.chatMarginLawan
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val ruangGelembung = (maxWidth - avatarSlotWidth - 2.dp - marginLawan).coerceAtLeast(160.dp)
+        val lebarMaksGelembung = if (dimens.chatGelembungMaks != Dp.Unspecified) {
+            minOf(ruangGelembung, dimens.chatGelembungMaks)
+        } else ruangGelembung
+        val lebarFoto = minOf(dimens.chatFotoMaks, (lebarMaksGelembung - 8.dp).coerceAtLeast(140.dp))
+        val lebarKutipanMaks = minOf(
+            if (adaStiker) 150.dp else dimens.chatKutipanMaks,
+            (lebarMaksGelembung - dimens.chatGelembungPadH * 2).coerceAtLeast(120.dp),
+        )
+        val lebarGiftMaks = minOf(
+            dimens.chatGiftMaks,
+            (lebarMaksGelembung - dimens.chatGelembungPadH * 2).coerceAtLeast(160.dp),
+        )
+
     Row(
         Modifier
             .fillMaxWidth()
@@ -365,7 +385,7 @@ fun ChatBubble(
                 alpha = v.coerceIn(0f, 1f)
                 scaleX = 0.85f + 0.15f * v
                 scaleY = 0.85f + 0.15f * v
-                translationY = (1f - v) * 48f
+                translationY = (1f - v) * 16.dp.toPx()
                 transformOrigin = TransformOrigin(if (dariAku) 1f else 0f, 1f)
             },
         horizontalArrangement = if (dariAku) Arrangement.End else Arrangement.Start,
@@ -379,10 +399,10 @@ fun ChatBubble(
             if (tampilkanIdentitas) {
                 // Lebar tetap selebar avatar berbingkai supaya semua gelembung sejajar.
                 // Tidak ada clip di sini: bingkai (sayap, mahkota) harus tampil utuh.
-                Box(Modifier.width(78.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.width(avatarSlotWidth), contentAlignment = Alignment.TopCenter) {
                     Box(
                         Modifier
-                            .padding(top = 6.dp)
+                            .padding(top = 4.dp)
                             .clickable(
                                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                 indication = null,
@@ -392,19 +412,23 @@ fun ChatBubble(
                             UserAvatar(
                                 authorAvatar,
                                 authorName,
-                                size = 52.dp,
+                                size = avatarSize,
                                 userId = authorId,
                                 // Bingkai hanya digambar bila memang dipakai; catatan bersama
                                 // (termasuk "tanpa bingkai") menang atas data baris yang basi.
                                 frameStyle = kodeBingkaiUntuk(authorId, authorFrameStyle),
                             )
-                            TitikStatusAvatar(authorId, ukuran = 11.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
+                            TitikStatusAvatar(
+                                authorId,
+                                ukuran = if (dimens.kompak) 9.dp else 10.dp,
+                                latar = com.kyora.app.ui.theme.KyoraBackground,
+                            )
                         }
                     }
                 }
             } else {
                 // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.
-                Spacer(Modifier.width(78.dp))
+                Spacer(Modifier.width(avatarSlotWidth))
             }
         }
 
@@ -416,7 +440,7 @@ fun ChatBubble(
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = if (dariAku) 24.dp else 0.dp, end = if (dariAku) 0.dp else 24.dp),
+                .padding(start = if (dariAku) marginLawan else 0.dp, end = if (dariAku) 0.dp else marginLawan),
             horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
         ) {
             AnimatedVisibility(tersorot) {
@@ -447,6 +471,7 @@ fun ChatBubble(
             // Pembungkus gestur: geser ke kiri/kanan untuk membalas pesan ini.
             Box(
                 Modifier
+                    .widthIn(max = lebarMaksGelembung)
                     .graphicsLayer {
                         scaleX = loncat.value
                         scaleY = loncat.value
@@ -530,12 +555,12 @@ fun ChatBubble(
                         // Stiker tampil lepas, tanpa gelembung.
                         .background(if (adaStiker && !tampilkanIdentitas) Color.Transparent else KyoraCard)
                         .padding(
-                            horizontal = if (adaStiker && !tampilkanIdentitas) 0.dp else if (adaGambar) 4.dp else 12.dp,
-                            vertical = if (adaStiker && !tampilkanIdentitas) 0.dp else if (adaGambar) 4.dp else 9.dp,
+                            horizontal = if (adaStiker && !tampilkanIdentitas) 0.dp else if (adaGambar) 4.dp else dimens.chatGelembungPadH,
+                            vertical = if (adaStiker && !tampilkanIdentitas) 0.dp else if (adaGambar) 4.dp else dimens.chatGelembungPadV,
                         ),
                 ) {
                     Column(
-                        if (adaGambar && !deleted) Modifier.width(FOTO_LEBAR) else Modifier,
+                        if (adaGambar && !deleted) Modifier.width(lebarFoto) else Modifier,
                         // Isi gelembung selalu rata kiri: kutipan, identitas, lalu pesan.
                         horizontalAlignment = Alignment.Start,
                     ) {
@@ -547,9 +572,9 @@ fun ChatBubble(
                             Row(
                                 Modifier
                                     .padding(bottom = if (adaGambar) 6.dp else 8.dp)
-                                    // Lebar kutipan dibatasi supaya balasan panjang tidak
-                                    // melebarkan gelembung / mendorong stiker ke tengah.
-                                    .widthIn(max = if (adaStiker) 150.dp else 220.dp)
+                                    // Lebar kutipan dibatasi secara adaptif supaya balasan panjang
+                                    // tidak melebarkan gelembung / mendorong stiker ke tengah.
+                                    .widthIn(max = lebarKutipanMaks)
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(com.kyora.app.ui.theme.KyoraSecondary)
                                     .clickable { onOpenQuoted(replyId) }
@@ -580,22 +605,22 @@ fun ChatBubble(
                                         Text(
                                             replyName,
                                             color = com.kyora.app.ui.theme.KyoraForeground,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                Text(
-                                    if (replyIsFoto && kutipanAman.isBlank()) "Foto"
-                                    else kutipanAman.ifBlank { "Pesan" }.replace('\n', ' ').let {
-                                        if (it.length > 32) it.take(32).trimEnd() + ".." else it
-                                    },
-                                    color = Color.White.copy(alpha = 0.7f),
-                                    fontSize = 12.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                    Text(
+                                        if (replyIsFoto && kutipanAman.isBlank()) "Foto"
+                                        else kutipanAman.ifBlank { "Pesan" }.replace('\n', ' ').let {
+                                            if (it.length > 32) it.take(32).trimEnd() + ".." else it
+                                        },
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -604,7 +629,7 @@ fun ChatBubble(
                             Column(
                                 Modifier
                                     .padding(horizontal = if (adaGambar) 7.dp else 0.dp)
-                                    .padding(bottom = 6.dp)
+                                    .padding(bottom = 5.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable { onOpenAuthor() },
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -615,13 +640,13 @@ fun ChatBubble(
                                         centang = warnaCentang(authorIsOwner, authorRole, authorTag, authorDevTagStyle, authorAdminTagStyle, authorId),
                                         // Nama pengirim selalu putih (bukan warna aksen/ungu).
                                         color = com.kyora.app.ui.theme.KyoraForeground,
-                                        fontSize = 17f,
+                                        fontSize = dimens.chatUsernameSp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
                                     if (authorPublicId.isNotBlank()) {
                                         Spacer(Modifier.width(6.dp))
-                                        KyoraIdChip(authorPublicId, fontSize = 12f)
+                                        KyoraIdChip(authorPublicId, fontSize = dimens.chatIdSp)
                                     }
                                 }
                                 val tambahanLuar = lencanaTambahan
@@ -632,18 +657,12 @@ fun ChatBubble(
                                     devTagStyle = authorDevTagStyle,
                                     adminTagStyle = authorAdminTagStyle,
                                     userId = authorId,
-                                    fontSize = 12.5f,
+                                    fontSize = dimens.chatBadgeSp,
                                     jarakAwal = 0.dp,
                                     // Urutan: tag peran → clan → (lencana tambahan, mis. Leader) → level.
-                                    lencanaTambahan = {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            tambahanLuar?.invoke()
-                                            LevelChip(authorId, fontSize = 12.5f)
-                                        }
-                                    },
+                                    // Masing-masing masuk item FlowRow terpisah agar turun baris rapi.
+                                    lencanaTambahan = tambahanLuar,
+                                    lencanaKedua = { LevelChip(authorId, fontSize = dimens.chatBadgeSp) },
                                 )
                             }
                         }
@@ -652,19 +671,19 @@ fun ChatBubble(
                             Text(
                                 deletedLabel,
                                 color = KyoraMutedForeground,
-                                fontSize = 14.5.sp,
+                                fontSize = dimens.chatBodySp,
                                 fontWeight = FontWeight.Medium,
                             )
                         } else if (isiGift != null) {
-                            Box(Modifier.width(250.dp)) { isiGift() }
+                            Box(Modifier.widthIn(min = 180.dp, max = lebarGiftMaks).fillMaxWidth()) { isiGift() }
                         } else if (adaStiker && stikerVideo(sticker)) {
-                            VideoStiker(sticker, Modifier.size(140.dp))
+                            VideoStiker(sticker, Modifier.size(dimens.chatStikerVideo))
                         } else if (adaStiker) {
                             AsyncImage(
                                 model = sticker,
                                 contentDescription = "Stiker dari $authorName",
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(104.dp).clip(RoundedCornerShape(18.dp)),
+                                modifier = Modifier.size(dimens.chatStiker).clip(RoundedCornerShape(18.dp)),
                             )
                         } else {
                             if (images.size == 1) {
@@ -713,8 +732,8 @@ fun ChatBubble(
                                 Text(
                                     captionAman,
                                     color = KyoraForeground,
-                                    fontSize = 16.sp,
-                                    lineHeight = 22.sp,
+                                    fontSize = dimens.chatBodySp,
+                                    lineHeight = dimens.chatBodyLineHeight,
                                     modifier = if (adaGambar) {
                                         Modifier.padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 4.dp)
                                     } else {
@@ -727,7 +746,7 @@ fun ChatBubble(
                         Text(
                             (if (edited && !deleted) "Edited · " else "") + waktuRingkas(createdAt),
                             color = KyoraMutedForeground,
-                            fontSize = 11.sp,
+                            fontSize = dimens.chatWaktuSp,
                             modifier = Modifier
                                 .align(Alignment.End)
                                 .padding(top = 3.dp, end = if (adaGambar) 6.dp else 0.dp),
@@ -742,6 +761,7 @@ fun ChatBubble(
             Spacer(Modifier.width(2.dp))
             fotoProfil()
         }
+    }
     }
 
     if (menu) {

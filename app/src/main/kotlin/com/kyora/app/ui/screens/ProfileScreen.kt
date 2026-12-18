@@ -174,7 +174,7 @@ fun ProfileScreen(
             Modifier.fillMaxSize(),
             // Padding horizontal ditangani per-item: kartu sampul profil harus full-bleed,
             // dari tepi kiri/kanan sampai ke paling atas layar.
-            contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp + com.kyora.app.ui.components.RuangBawah.mini),
+            contentPadding = PaddingValues(top = 0.dp, bottom = com.kyora.app.ui.theme.ruangBawahNavbar()),
             // 20 dp antar blok, 12 dp di dalam panel: jarak antar kelompok selalu lebih besar
             // daripada jarak di dalamnya, jadi tiap blok terbaca sebagai satu kesatuan.
             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -571,8 +571,8 @@ private fun IdentityCard(
                     lencanaTambahan = {
                         com.kyora.app.ui.components.LevelChip(
                             userId = com.kyora.app.KyoraApplication.repo.myId,
-                            fontSize = 15f,
-                            ikonExtra = 12f,
+                            fontSize = 13.5f,
+                            ikonExtra = 7.5f,
                         )
                     },
                 )
@@ -589,8 +589,8 @@ private fun IdentityCard(
                     )
                     com.kyora.app.ui.components.LevelChip(
                         userId = com.kyora.app.KyoraApplication.repo.myId,
-                        fontSize = 15f,
-                        ikonExtra = 12f,
+                        fontSize = 13.5f,
+                        ikonExtra = 7.5f,
                     )
                 }
             }

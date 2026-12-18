@@ -176,7 +176,7 @@ fun ScheduleScreen(
                 // Jarak antar kartu sama dengan daftar di Browse/Cari (10dp, tanpa garis pemisah).
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = com.kyora.app.ui.theme.ruangBawahNavbar()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (hari == null || hari.items.isEmpty()) {
@@ -229,18 +229,20 @@ private fun DayStrip(
     today: Int,
     onSelect: (Int) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().lebarkan(16.dp).padding(bottom = 10.dp)) {
-        val lebar = 62.dp
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val padLayar = dimens.paddingLayar
+    BoxWithConstraints(Modifier.fillMaxWidth().lebarkan(padLayar).padding(bottom = 10.dp)) {
+        val lebar = if (dimens.kompak) 58.dp else if (dimens.tablet) 70.dp else 62.dp
         val jarak = 8.dp
         val gulir = rememberScrollState()
         val kepadatan = LocalDensity.current
         val langkahPx = with(kepadatan) { (lebar + jarak).toPx() }
-        val tengahPx = with(kepadatan) { (maxWidth / 2 - lebar / 2 - 16.dp).toPx() }
+        val tengahPx = with(kepadatan) { (maxWidth / 2 - lebar / 2 - padLayar).toPx() }
         LaunchedEffect(selected, langkahPx) {
             gulir.animateScrollTo((langkahPx * selected - tengahPx).toInt().coerceAtLeast(0))
         }
         Row(
-            Modifier.horizontalScroll(gulir).padding(horizontal = 16.dp),
+            Modifier.horizontalScroll(gulir).padding(horizontal = padLayar),
             horizontalArrangement = Arrangement.spacedBy(jarak),
         ) {
             days.forEachIndexed { index, day ->

@@ -256,6 +256,7 @@ fun NamaBercentang(
             fontSize = fontSize.sp,
             fontWeight = fontWeight,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = gayaTeksRapat(fontSize),
             modifier = Modifier.weight(1f, fill = false),
@@ -266,7 +267,7 @@ fun NamaBercentang(
                 KyoraIcons.Verified,
                 contentDescription = "Terverifikasi",
                 tint = centang,
-                modifier = Modifier.size((fontSize + 3f).dp),
+                modifier = Modifier.size((fontSize + 2.5f).dp),
             )
         }
     }
@@ -318,8 +319,10 @@ fun LencanaPeran(
     rataTengah: Boolean = false,
     /** `true` = tampilkan lengkap (Moderator/Admin + Top LB + Clan), khusus di halaman Profil. */
     tampilkanSemuaLencana: Boolean = false,
-    /** Lencana tambahan di baris utama (mis. LevelChip di halaman Profil). */
+    /** Lencana tambahan di baris utama (mis. peran clan atau LevelChip di halaman Profil). */
     lencanaTambahan: (@Composable () -> Unit)? = null,
+    /** Lencana tambahan kedua yang ikut membungkus mandiri di dalam FlowRow (mis. LevelChip setelah peran clan). */
+    lencanaKedua: (@Composable () -> Unit)? = null,
 ) {
     val ukuran = fontSize.coerceAtLeast(9.5f)
     val catatan = com.kyora.app.data.ProfilLencana[userId]
@@ -341,7 +344,7 @@ fun LencanaPeran(
     val peranTampil = developer || admin
     val tagPeringkatSemua = if (tampilkanSemuaLencana) daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif) else emptyList()
     val lencanaClan = if (hanyaPeringkat) null else com.kyora.app.data.LencanaClanStore[userId]
-    if (!peranTampil && !tagTampil && tagPeringkatSemua.isEmpty() && lencanaClan == null && lencanaTambahan == null) return
+    if (!peranTampil && !tagTampil && tagPeringkatSemua.isEmpty() && lencanaClan == null && lencanaTambahan == null && lencanaKedua == null) return
 
     val susunan = when {
         rataTengah -> Alignment.CenterHorizontally
@@ -358,8 +361,8 @@ fun LencanaPeran(
         horizontalAlignment = susunan,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (peranTampil || tagTampil || lencanaClan != null || lencanaTambahan != null) {
-            androidx.compose.foundation.layout.FlowRow(
+        if (peranTampil || tagTampil || lencanaClan != null || lencanaTambahan != null || lencanaKedua != null) {
+            FlowRow(
                 horizontalArrangement = susunanBaris,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -392,10 +395,16 @@ fun LencanaPeran(
                 if (lencanaTambahan != null) {
                     Box(Modifier.align(Alignment.CenterVertically)) { lencanaTambahan.invoke() }
                 }
+                if (lencanaKedua != null) {
+                    Box(Modifier.align(Alignment.CenterVertically)) { lencanaKedua.invoke() }
+                }
             }
         }
         if (tagPeringkatSemua.isNotEmpty()) {
-            Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                horizontalArrangement = susunanBaris,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 TagPeringkatSemua(levelRank = levelRankEfektif, giveawayRank = giveawayRankEfektif, fontSize = ukuran)
             }
         }

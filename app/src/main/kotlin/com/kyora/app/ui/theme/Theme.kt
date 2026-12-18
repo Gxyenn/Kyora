@@ -12,6 +12,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.R
 
@@ -183,23 +184,25 @@ fun KyoraTheme(
         // Provider sebelumnya sempat ditaruh di luar MaterialTheme, sehingga ditimpa kembali oleh
         // `typography.bodyLarge` — inilah sebab hurufnya tidak pernah terasa berubah.
         val gaya = LocalTextStyle.current.copy(fontFamily = KyoraFont)
-        // Sabuk pengaman ukuran UI: `kunciUkuranUi` (MainActivity.attachBaseContext) sudah menyamakan
-        // lebar terkecil ke 360 dp, tetapi sebagian HP/ROM tetap menerapkan ulang DPI atau ukuran
-        // font pilihan pengguna (mis. saat jendela diubah, mode layar terbagi, atau setelan
-        // "ukuran tampilan"). Di sini kepadatan dikoreksi lagi dari ukuran jendela yang SEBENARNYA
-        // dan skala font dikunci 1, supaya tampilan sama di semua ponsel. Tablet (>= 600 dp)
-        // dibiarkan memakai ukuran bawaannya.
+        // Gunakan kepadatan `dp` asli perangkat agar ukuran komponen, dialog, bottom sheet,
+        // dan WindowInsets (status bar, navbar, keyboard) selalu akurat di semua resolusi.
+        // Skala font pengguna tetap dihormati dalam rentang nyaman (0.85x–1.15x) supaya
+        // keterbacaan terjaga tanpa memecah proporsi chip, tab, maupun bubble chat.
         val kepadatan = androidx.compose.ui.platform.LocalDensity.current
-        val sisiPendekDp = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp
-        val kepadatanTetap = remember(kepadatan.density, kepadatan.fontScale, sisiPendekDp) {
-            val rasio = if (sisiPendekDp in 280..599) sisiPendekDp / 360f else 1f
+        val konfigurasi = androidx.compose.ui.platform.LocalConfiguration.current
+        val lebarLayarDp = konfigurasi.screenWidthDp
+        val kepadatanAman = remember(kepadatan.density, kepadatan.fontScale) {
             androidx.compose.ui.unit.Density(
-                density = kepadatan.density * (if (kotlin.math.abs(rasio - 1f) > 0.015f) rasio else 1f),
-                fontScale = 1f,
+                density = kepadatan.density,
+                fontScale = kepadatan.fontScale.coerceIn(0.85f, 1.15f),
             )
         }
+        val dimens = remember(lebarLayarDp) {
+            hitungKyoraDimens(lebarLayarDp.coerceAtLeast(320).dp)
+        }
         CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalDensity provides kepadatanTetap,
+            androidx.compose.ui.platform.LocalDensity provides kepadatanAman,
+            LocalKyoraDimens provides dimens,
             LocalTextStyle provides gaya,
         ) {
             content()

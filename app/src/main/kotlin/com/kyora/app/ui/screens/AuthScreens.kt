@@ -485,7 +485,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                             Box(
                                 Modifier
                                     .size(200.dp)
-                                    .graphicsLayer { translationY = mengambang * 10f },
+                                    .graphicsLayer { translationY = mengambang * 4.dp.toPx() },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 KyoraMascotCard(size = 112.dp)
@@ -572,7 +572,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                                     Modifier
                                         .graphicsLayer {
                                             alpha = muncul.value
-                                            translationY = (1f - muncul.value) * 8f
+                                            translationY = (1f - muncul.value) * 3.dp.toPx()
                                         }
                                         .clip(RoundedCornerShape(50))
                                         .background(com.kyora.app.ui.theme.KyoraSecondary)
@@ -884,7 +884,7 @@ fun LoginScreen(
                     .fillMaxWidth()
                     .graphicsLayer {
                         alpha = masukTengah
-                        translationY = (1f - masukTengah) * 18f
+                        translationY = (1f - masukTengah) * 7.dp.toPx()
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -894,7 +894,7 @@ fun LoginScreen(
                         scaleY = skalaHero
                     },
                 ) {
-                    Box(Modifier.graphicsLayer { translationY = mengambangLogin * 10f }) {
+                    Box(Modifier.graphicsLayer { translationY = mengambangLogin * 4.dp.toPx() }) {
                         KyoraMascotCard(size = 116.dp)
                     }
                 }
@@ -923,7 +923,7 @@ fun LoginScreen(
                     .fillMaxWidth()
                     .graphicsLayer {
                         alpha = masukBawah
-                        translationY = (1f - masukBawah) * 22f
+                        translationY = (1f - masukBawah) * 9.dp.toPx()
                     },
             ) {
             GoogleButton(

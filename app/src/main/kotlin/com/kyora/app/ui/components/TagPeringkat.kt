@@ -227,6 +227,8 @@ private fun PitaTagPeringkat(
             letterSpacing = 0.3.sp,
             lineHeight = (fontSize * 1.2f).sp,
             maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }

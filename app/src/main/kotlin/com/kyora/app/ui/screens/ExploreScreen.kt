@@ -130,17 +130,19 @@ fun ExploreScreen(
         },
         MenuExplore("Gacha", "Summon border", UNGU_MENU, { com.kyora.app.ui.components.IkonKyrstal(34.dp) }, onKlik = onOpenShop),
     )
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val padLayar = dimens.paddingLayar
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .kyoraAmbientGlow(),
-        contentPadding = PaddingValues(bottom = 120.dp + RuangBawah.mini),
+        contentPadding = PaddingValues(bottom = com.kyora.app.ui.theme.ruangBawahNavbar()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             KyoraPageTitle(
                 title = "Explore",
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = padLayar),
                 ringkas = true,
             )
         }
@@ -152,12 +154,12 @@ fun ExploreScreen(
                 color = KyoraMutedForeground,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
+                modifier = Modifier.padding(start = padLayar + 4.dp, end = padLayar + 4.dp, top = 4.dp),
             )
         }
         items(menu.chunked(2)) { baris ->
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                Modifier.padding(horizontal = padLayar).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 baris.forEach { m -> KartuMenuExplore(m, Modifier.weight(1f)) }
@@ -674,7 +676,7 @@ private fun KolomPodium(
                         val d = 1f + 0.16f * denyut
                         scaleX = d
                         scaleY = d
-                        translationY = -3f * denyut
+                        translationY = -1.5.dp.toPx() * denyut
                     },
             )
         }

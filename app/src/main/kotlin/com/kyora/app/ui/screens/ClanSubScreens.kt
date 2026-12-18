@@ -192,10 +192,13 @@ internal fun ClanChatTab(
         }
     }
 
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val dalamPopup = com.kyora.app.ui.components.LocalChatDalamPopup.current
+    val padSamping = if (dalamPopup) 10.dp else dimens.chatPaddingH
     val akuId = KyoraApplication.repo.myId
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = padSamping, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -235,7 +238,7 @@ internal fun ClanChatTab(
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     reverseLayout = true,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                    contentPadding = PaddingValues(start = padSamping, end = padSamping, top = 6.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // Daftar dari server berurutan terbaru → terlama (cocok dengan `reverseLayout`),
@@ -285,7 +288,11 @@ internal fun ClanChatTab(
 
         // Dock dan kolom tulis yang sama dengan Chat Global (tanpa lampiran/stiker: Chat Clan
         // hanya teks). Inset keyboard/navbar diurus layar induk.
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (dalamPopup) 8.dp else dimens.chatDokPaddingH, vertical = if (dalamPopup) 6.dp else dimens.chatDokPaddingV),
+        ) {
             com.kyora.app.ui.components.ChatDock {
                 com.kyora.app.ui.components.ChatKolomTulis(
                     nilai = draft,

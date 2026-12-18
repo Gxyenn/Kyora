@@ -577,6 +577,7 @@ fun LevelChip(
             fontSize = fs.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
+            softWrap = false,
             style = gayaTeksRapat(fs),
         )
     }
