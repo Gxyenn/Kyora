@@ -520,10 +520,10 @@ fun UserNameWithRole(
             fontSize = fontSize,
         )
         if (publicId.isNotBlank()) {
-            KyoraIdChip(publicId, fontSize = 9f)
+            KyoraIdChip(publicId, fontSize = (fontSize * 0.62f).coerceAtLeast(9f))
         }
         if (userId.isNotBlank()) {
-            LevelChip(userId, fontSize = 9.5f)
+            LevelChip(userId, fontSize = (fontSize * 0.68f).coerceAtLeast(9.5f))
         }
         LencanaPeran(
             isOwner = isOwner,

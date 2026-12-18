@@ -870,7 +870,7 @@ private fun CommentItem(
     suka: SukaAksi? = null,
     modifier: Modifier = Modifier,
 ) {
-    val avatarSize = if (compact) 36.dp else 42.dp
+    val avatarSize = if (compact) 46.dp else 54.dp
 
     // Sorotan: kartu berdenyut lembut beberapa saat setelah digulir ke sini.
     val denyut by rememberInfiniteTransition(label = "sorotKomentar").animateFloat(
@@ -939,7 +939,7 @@ private fun CommentItem(
                         role = comment.author.role,
                         // Label kustom apa adanya; lencana DEVELOPER khusus pemilik asli.
                         tag = comment.author.tag,
-                        fontSize = if (compact) 14f else 15f,
+                        fontSize = if (compact) 16f else 17f,
                         isOwner = comment.author.isOwner,
                         devTagStyle = comment.author.devTagStyle,
                         adminTagStyle = comment.author.adminTagStyle,
@@ -1083,7 +1083,7 @@ private fun ActionLabel(
 private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit, indent: Int = 0) {
     Row(
         Modifier
-            .padding(start = (52 + indent).dp)
+            .padding(start = (64 + indent).dp)
             .clip(RoundedCornerShape(8.dp))
             .background(KyoraPrimary.copy(alpha = 0.07f))
             .clickable { onClick() }

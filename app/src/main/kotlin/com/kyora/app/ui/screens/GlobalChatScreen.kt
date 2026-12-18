@@ -1160,7 +1160,7 @@ private fun PengumumanItem(
                     UserAvatar(
                         pesan.author.avatarUrl,
                         pesan.author.displayName,
-                        size = 34.dp,
+                        size = 44.dp,
                         userId = pesan.author.id,
                         frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                             pesan.author.id,

@@ -1157,7 +1157,7 @@ private const val GRID_COLLAPSED = 30
 private const val GRID_KOLOM = 5
 
 /** Kolom cari episode hanya muncul untuk serial panjang. */
-private const val CARI_MULAI = 24
+private const val CARI_MULAI = 12
 
 /** Tinggi gambar mini episode; tinggi baris = ini + padding 8 × 2. */
 private val EP_THUMB_H = 74.dp
@@ -1193,7 +1193,7 @@ private fun EpisodeSection(
     onUnduh: () -> Unit,
     onSelect: (Episode) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var newestFirst by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     var kisi by rememberSaveable { mutableStateOf(false) }
@@ -1248,7 +1248,7 @@ private fun EpisodeSection(
             )
         }
 
-        if (episodes.size > CARI_MULAI) {
+        if (episodes.size > CARI_MULAI || query.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             EpisodeSearchField(value = query, onValueChange = { query = it })
         }

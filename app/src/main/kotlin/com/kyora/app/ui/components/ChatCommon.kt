@@ -379,7 +379,7 @@ fun ChatBubble(
             if (tampilkanIdentitas) {
                 // Lebar tetap selebar avatar berbingkai supaya semua gelembung sejajar.
                 // Tidak ada clip di sini: bingkai (sayap, mahkota) harus tampil utuh.
-                Box(Modifier.width(62.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.width(78.dp), contentAlignment = Alignment.TopCenter) {
                     Box(
                         Modifier
                             .padding(top = 6.dp)
@@ -392,19 +392,19 @@ fun ChatBubble(
                             UserAvatar(
                                 authorAvatar,
                                 authorName,
-                                size = 40.dp,
+                                size = 52.dp,
                                 userId = authorId,
                                 // Bingkai hanya digambar bila memang dipakai; catatan bersama
                                 // (termasuk "tanpa bingkai") menang atas data baris yang basi.
                                 frameStyle = kodeBingkaiUntuk(authorId, authorFrameStyle),
                             )
-                            TitikStatusAvatar(authorId, ukuran = 9.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
+                            TitikStatusAvatar(authorId, ukuran = 11.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
                         }
                     }
                 }
             } else {
                 // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.
-                Spacer(Modifier.width(62.dp))
+                Spacer(Modifier.width(78.dp))
             }
         }
 
@@ -416,7 +416,7 @@ fun ChatBubble(
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = if (dariAku) 32.dp else 0.dp, end = if (dariAku) 0.dp else 32.dp),
+                .padding(start = if (dariAku) 24.dp else 0.dp, end = if (dariAku) 0.dp else 24.dp),
             horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
         ) {
             AnimatedVisibility(tersorot) {
@@ -615,13 +615,13 @@ fun ChatBubble(
                                         centang = warnaCentang(authorIsOwner, authorRole, authorTag, authorDevTagStyle, authorAdminTagStyle, authorId),
                                         // Nama pengirim selalu putih (bukan warna aksen/ungu).
                                         color = com.kyora.app.ui.theme.KyoraForeground,
-                                        fontSize = 14f,
+                                        fontSize = 17f,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
                                     if (authorPublicId.isNotBlank()) {
                                         Spacer(Modifier.width(6.dp))
-                                        KyoraIdChip(authorPublicId, fontSize = 10f)
+                                        KyoraIdChip(authorPublicId, fontSize = 12f)
                                     }
                                 }
                                 Row(
@@ -635,11 +635,11 @@ fun ChatBubble(
                                         devTagStyle = authorDevTagStyle,
                                         adminTagStyle = authorAdminTagStyle,
                                         userId = authorId,
-                                        fontSize = 9.5f,
+                                        fontSize = 11.5f,
                                         jarakAwal = 0.dp,
                                     )
                                     lencanaTambahan?.invoke()
-                                    LevelChip(authorId, fontSize = 9.5f)
+                                    LevelChip(authorId, fontSize = 11.5f)
                                 }
                             }
                         }
