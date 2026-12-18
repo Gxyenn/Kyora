@@ -309,6 +309,7 @@ fun ruangBawahAman(extra: Dp = 16.dp): Dp {
 }
 
 /** Menambahkan jarak aman tepi horizontal untuk notch / kamera punch-hole saat mode lanskap. */
+@Composable
 fun Modifier.safeAreaHorizontal(): Modifier =
     this.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
 
