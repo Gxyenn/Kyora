@@ -12,6 +12,8 @@
 #      postgres-data-<waktu>.sql.gz   pg_dump teks: data saja (untuk isi database kosong)
 #      sqld-<waktu>.jsonl             seluruh isi sqld
 #      env-<waktu>.bak                salinan .env (rahasia, mode 600)
+#      kyora-backup-<waktu>.zip       SEMUANYA dalam satu ZIP — inilah yang dibawa saat pindah server
+#                                     (pulihkan di server baru: ./pulihkan.sh kyora-backup-<waktu>.zip)
 #
 #  Jadwalkan:  crontab -e  →  15 3 * * * /home/USER/Kyora/vps/backup.sh >> /home/USER/backup/cron.log 2>&1
 #  Cara pulihkan tiap jenis berkas: lihat vps/BACKUP-README.md
@@ -114,9 +116,38 @@ cadangkan_sqld
 # 6) Salinan .env (berisi rahasia, hanya bisa dibaca pemilik).
 [ -f .env ] && { cp .env "$BACKUP_DIR/env-$T.bak"; chmod 600 "$BACKUP_DIR/env-$T.bak"; }
 
+
+# 7) Satu berkas ZIP berisi semua yang dibutuhkan untuk pindah server: Postgres (termasuk
+#    media), sqld, .env, dan MANIFEST. Di server baru cukup: ./pulihkan.sh kyora-backup-*.zip
+buat_zip() {
+  local zip="$BACKUP_DIR/kyora-backup-$T.zip"
+  command -v python3 >/dev/null 2>&1 || { ingat "python3 tidak ada; ZIP gabungan dilewati (apt install -y python3)."; return 0; }
+  BD="$BACKUP_DIR" TT="$T" python3 - <<'PY' || { ingat "Gagal membuat ZIP gabungan."; rm -f "$zip.part"; return 0; }
+import os, zipfile, datetime
+bd, t = os.environ["BD"], os.environ["TT"]
+isi = [
+    ("postgres.dump",        f"postgres-{t}.dump"),
+    ("postgres-sql.sql.gz",  f"postgres-sql-{t}.sql.gz"),
+    ("sqld.jsonl",           f"sqld-{t}.jsonl"),
+    ("env.bak",              f"env-{t}.bak"),
+]
+ada = [(n, f) for n, f in isi if os.path.isfile(os.path.join(bd, f))]
+out = os.path.join(bd, f"kyora-backup-{t}.zip.part")
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for nama, f in ada:
+        z.write(os.path.join(bd, f), nama)
+    z.writestr("MANIFEST.txt",
+        "kyora-backup 1\nwaktu=%s\nberkas=%s\n" % (t, ",".join(n for n, _ in ada)))
+os.chmod(out, 0o600)
+os.replace(out, out[:-5])
+PY
+  echo "  ZIP gabungan: $zip"
+}
+buat_zip
+
 # Retensi 14 hari — tidak menyentuh berkas lain di folder.
 find "$BACKUP_DIR" -type f \( -name 'postgres-*.dump' -o -name 'postgres-*.sql.gz' \
-  -o -name 'sqld-*.jsonl' -o -name 'env-*.bak' \) -mtime +14 -delete
+  -o -name 'sqld-*.jsonl' -o -name 'env-*.bak' -o -name 'kyora-backup-*.zip' \) -mtime +14 -delete
 
 echo "[$T] cadangan selesai → $BACKUP_DIR"
-ls -1t "$BACKUP_DIR"/postgres-*"$T"* "$BACKUP_DIR"/sqld-*"$T"* 2>/dev/null | sed 's/^/  /' || true
+ls -1t "$BACKUP_DIR"/kyora-backup-"$T".zip "$BACKUP_DIR"/postgres-*"$T"* "$BACKUP_DIR"/sqld-*"$T"* 2>/dev/null | sed 's/^/  /' || true

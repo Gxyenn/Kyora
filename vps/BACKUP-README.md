@@ -6,6 +6,28 @@ panel → **Database & Backup → Backup penuh sekarang**.
 
 Semua perintah di bawah dijalankan dari folder `vps/`.
 
+## Pindah server (satu ZIP)
+
+Tiap backup juga membuat **satu** berkas `kyora-backup-<waktu>.zip` berisi Postgres (termasuk
+tabel `media`), sqld (chat, komentar, transaksi, gift), dan salinan `.env`. Semuanya data
+self-host sendiri — tidak ada lagi ketergantungan ke Supabase atau Turso.
+
+Di server baru:
+
+```bash
+git clone https://github.com/Gxyenn/Kyora.git && cd Kyora/vps
+./pasang.sh                       # pasang Docker + layanan (database masih kosong)
+scp laptop:kyora-backup-YYYYMMDD-HHMM.zip ~/backup/
+./pulihkan.sh ~/backup/kyora-backup-YYYYMMDD-HHMM.zip
+```
+
+`pulihkan.sh` membuka ZIP, memulihkan Postgres ke database salinan lalu menggantinya (yang
+lama tetap tersimpan), mengimpor sqld, dan menyalakan ulang layanan. `.env` dari server lama
+**tidak menimpa** `.env` baru; ia disimpan sebagai `vps/.env.dari-backup`. Kalau ingin token
+dan JWT lama tetap berlaku (login pengguna tidak terputus), salin nilai `JWT_SECRET`,
+`SERVICE_ROLE_KEY`, dan kunci lain dari sana ke `.env`, lalu `docker compose up -d`.
+Lewat panel: **Database & Backup → Pulihkan dari backup (ZIP / dump)**.
+
 ## Berkas yang dibuat
 
 | Berkas | Isi | Cara pulihkan |
@@ -15,6 +37,7 @@ Semua perintah di bawah dijalankan dari folder `vps/`.
 | `postgres-data-<waktu>.sql.gz` | SQL teks **data saja** (tanpa skema). | Isi ke database yang sudah punya skema: `gunzip -c ... \| docker compose exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1` |
 | `postgres-penuh-<waktu>.sql.gz` | `pg_dumpall`: semua database + peran/role. | `gunzip -c ... \| docker compose exec -T db psql -U postgres -d postgres` (hati-hati: menimpa peran) |
 | `sqld-<waktu>.jsonl` | Seluruh isi sqld (chat, komentar, transaksi Premium, gift). | Lihat bagian sqld di bawah. |
+| `kyora-backup-<waktu>.zip` | Gabungan: dump Postgres + SQL teks + sqld + `.env` + `MANIFEST.txt`. | `./pulihkan.sh ~/backup/kyora-backup-<waktu>.zip` |
 | `env-<waktu>.bak` | Salinan `.env` (rahasia, mode 600). | Salin kembali ke `vps/.env`, lalu `docker compose up -d kyora`. |
 
 Tabel `public.media` (foto profil, bukti bayar Premium, gambar QRIS) berisi biner gambar dan

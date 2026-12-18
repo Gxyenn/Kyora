@@ -18,9 +18,34 @@ F="${1:?Pakai: ./pulihkan.sh <berkas.dump|berkas.sql.gz>}"
 [ -s "$F" ] || { echo "Berkas tidak ditemukan atau kosong: $F"; exit 1; }
 
 case "$F" in
-  *.dump|*.sql|*.sql.gz) ;;
-  *) echo "Jenis berkas tidak dikenal. Pakai .dump, .sql, atau .sql.gz dari vps/backup.sh."; exit 1 ;;
+  *.dump|*.sql|*.sql.gz|*.zip) ;;
+  *) echo "Jenis berkas tidak dikenal. Pakai .zip, .dump, .sql, atau .sql.gz dari vps/backup.sh."; exit 1 ;;
 esac
+
+# ZIP gabungan (pindah server): buka dulu, lalu pulihkan Postgres + sqld dari isinya.
+SQLD_FILE=""; TMPZ=""
+if [[ "$F" == *.zip ]]; then
+  command -v python3 >/dev/null 2>&1 || { echo "python3 diperlukan: apt install -y python3"; exit 1; }
+  TMPZ="$(mktemp -d)"; trap 'rm -rf "$TMPZ"' EXIT
+  ZF="$F" TD="$TMPZ" python3 - <<'PY'
+import os, zipfile
+z = zipfile.ZipFile(os.environ["ZF"])
+ok = {"postgres.dump", "postgres-sql.sql.gz", "sqld.jsonl", "env.bak", "MANIFEST.txt"}
+for n in z.namelist():
+    if n not in ok:        # tolak nama aneh / path traversal
+        raise SystemExit("Isi ZIP tidak dikenal: " + n)
+    z.extract(n, os.environ["TD"])
+PY
+  if   [ -s "$TMPZ/postgres.dump" ];       then F="$TMPZ/postgres.dump"
+  elif [ -s "$TMPZ/postgres-sql.sql.gz" ]; then F="$TMPZ/postgres-sql.sql.gz"
+  else echo "ZIP ini tidak berisi backup Postgres."; exit 1; fi
+  [ -s "$TMPZ/sqld.jsonl" ] && SQLD_FILE="$TMPZ/sqld.jsonl"
+  echo "ZIP dibuka: Postgres ✓  sqld $([ -n "$SQLD_FILE" ] && echo ✓ || echo '(tidak ada)')"
+  if [ -s "$TMPZ/env.bak" ]; then
+    cp "$TMPZ/env.bak" .env.dari-backup && chmod 600 .env.dari-backup
+    echo ".env lama disimpan sebagai vps/.env.dari-backup (TIDAK menimpa .env yang sekarang)."
+  fi
+fi
 
 T=$(date +%Y%m%d%H%M%S)
 BARU="kyora_coba_$T"; LAMA="kyora_lama_$T"
@@ -96,5 +121,19 @@ ALTER DATABASE $BARU RENAME TO postgres;
 COMMIT;
 SQL
 trap - ERR
+if [ -n "$SQLD_FILE" ]; then
+  echo "Memulihkan sqld (chat, komentar, transaksi, gift)…"
+  docker compose up -d sqld >/dev/null
+  for _ in $(seq 1 20); do
+    docker run --rm --network kyora_default curlimages/curl:8.11.1 -s -o /dev/null -m 3 http://sqld:8080/health && break
+    sleep 1
+  done
+  docker run --rm --network kyora_default --user "$(id -u):$(id -g)" \
+    -e DENO_DIR=/tmp/deno -e DB_URL=http://sqld:8080 -e DB_TOKEN=lokal \
+    -v "$PWD/turso-alat.ts:/w/turso-alat.ts:ro" -v "$(dirname "$SQLD_FILE"):/backup:ro" \
+    denoland/deno:2.1.4 run --allow-net --allow-env --allow-read --allow-write \
+    /w/turso-alat.ts impor "/backup/$(basename "$SQLD_FILE")" \
+    || echo "PERINGATAN: impor sqld gagal; Postgres sudah pulih. Ulangi lewat vps/BACKUP-README.md."
+fi
 docker compose start postgrest kyora cron 2>/dev/null || true
 echo "Selesai. Database lama disimpan sebagai $LAMA."

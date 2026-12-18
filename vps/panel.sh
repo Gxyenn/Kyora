@@ -1427,7 +1427,7 @@ else:
 }
 
 backup_penuh() {
-  printf '%sBackup penuh%s\n\n  Isi: Postgres (semua data + peran/role) · sqld · berkas .env\n  Tujuan: %s\n\n' "$C_TEBAL" "$C_MATI" "$BK"
+  printf '%sBackup penuh%s\n\n  Isi: Postgres (semua data + peran/role) · sqld · berkas .env · 1 ZIP gabungan (kyora-backup-*.zip, untuk pindah server)\n  Tujuan: %s\n\n' "$C_TEBAL" "$C_MATI" "$BK"
   mkdir -p "$BK" || return 1
   bash "$DIR/backup.sh" && echo "  Selesai. Berkas terbaru:" && ls -1t "$BK" | head -6 | sed 's/^/    /'
 }
@@ -1440,8 +1440,8 @@ daftar_backup() {
 
 pulihkan_postgres() {
   local -a f=(); local i=0
-  mapfile -t f < <(ls -1t "$BK"/postgres-*.dump 2>/dev/null | head -15)
-  [ "${#f[@]}" -gt 0 ] || { echo "  Belum ada berkas postgres-*.dump di $BK"; return 0; }
+  mapfile -t f < <(ls -1t "$BK"/kyora-backup-*.zip "$BK"/postgres-*.dump 2>/dev/null | head -15)
+  [ "${#f[@]}" -gt 0 ] || { echo "  Belum ada kyora-backup-*.zip / postgres-*.dump di $BK"; return 0; }
   pilih "Pilih backup Postgres untuk dipulihkan" "${f[@]##*/}" || return 0
   i=$PILIH
   printf '\n  Dipulihkan ke database salinan dulu; database lama TIDAK dihapus (hanya diganti nama).\n'
@@ -1471,7 +1471,7 @@ jalankan_berkas_sql() {
 }
 
 menu_database() {
-  while pilih "Database & Backup" "Backup penuh sekarang" "Daftar backup" "Pulihkan Postgres dari backup" \
+  while pilih "Database & Backup" "Backup penuh sekarang" "Daftar backup" "Pulihkan dari backup (ZIP / dump)" \
       "Jalankan SQL (Postgres)" "Jalankan SQL (sqld: chat, gift, transaksi)" "Jalankan berkas .sql (Postgres)" \
       "Buka psql interaktif" "Ukuran tabel Postgres" "Media (database vs layanan luar, pindah & bersihkan)" \
       "Run SQL (sql/ + migrasi + restart)"; do
