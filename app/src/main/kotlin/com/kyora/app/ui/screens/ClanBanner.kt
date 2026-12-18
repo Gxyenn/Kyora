@@ -880,7 +880,7 @@ fun LencanaClanBadge(
  */
 @Composable
 fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 9.5f) {
-    val tinggi = (fontSize * 2.05f).coerceIn(19f, 34f).dp
+    val tinggi = (fontSize * 2.35f).coerceIn(22f, 38f).dp
     LencanaClanBadge(
         tag = lencana.tag,
         tier = lencana.tier.ifBlank { "bulat" },
@@ -945,7 +945,7 @@ internal fun BannerClanProfil(
                     tier = tierLvl,
                     warnaHex = clan.equippedColorHex,
                     emblem = clan.equippedEmblemIcon,
-                    tinggi = 36.dp,
+                    tinggi = 39.dp,
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

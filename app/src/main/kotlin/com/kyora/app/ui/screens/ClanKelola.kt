@@ -381,7 +381,7 @@ private fun KelolaPengaturanDanEvolusi(api: ClanApi, myData: ClanMeData, onChang
                     tier = kodeTier,
                     warnaHex = hexWarna,
                     emblem = kodeTier,
-                    tinggi = 30.dp,
+                    tinggi = 33.dp,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {

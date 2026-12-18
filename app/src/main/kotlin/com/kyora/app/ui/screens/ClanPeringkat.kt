@@ -191,7 +191,7 @@ internal fun PapanClan(
                     tier = tierDariLevel(myClan.level),
                     warnaHex = myClan.equippedColorHex,
                     emblem = myClan.equippedEmblemIcon,
-                    tinggi = 30.dp,
+                    tinggi = 33.dp,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

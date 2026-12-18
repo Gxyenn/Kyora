@@ -712,7 +712,7 @@ private fun KolomPodium(
                     tier = b.lencanaClan.tier,
                     warnaHex = b.lencanaClan.warnaHex,
                     emblem = b.lencanaClan.emblem,
-                    tinggi = if (juara) 34.dp else 28.dp,
+                    tinggi = if (juara) 37.dp else 31.dp,
                 )
             } else if (b != null) {
                 UserAvatar(

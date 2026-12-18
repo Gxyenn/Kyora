@@ -172,7 +172,7 @@ internal fun HeroClanCard(
                 tier = tierDariLevel(level),
                 warnaHex = clan.equippedColorHex,
                 emblem = clan.equippedEmblemIcon,
-                tinggi = 38.dp,
+                tinggi = 41.dp,
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -483,7 +483,7 @@ internal fun BarisClanPeringkat(
                 tier = tierDariLevel(level),
                 warnaHex = equippedColorHex,
                 emblem = equippedEmblemIcon,
-                tinggi = 32.dp,
+                tinggi = 35.dp,
             )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

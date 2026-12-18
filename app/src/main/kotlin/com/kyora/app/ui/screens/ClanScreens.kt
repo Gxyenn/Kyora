@@ -550,7 +550,7 @@ private fun KartuClanBrowse(
             tier = tierDariLevel(clan.level),
             warnaHex = clan.equippedColorHex,
             emblem = clan.equippedEmblemIcon,
-            tinggi = 32.dp,
+            tinggi = 35.dp,
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
