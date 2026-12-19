@@ -233,8 +233,11 @@ fun warnaCentang(
     val gayaDev = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
     val developer = isOwner || catatan?.developer == true || t.trim().equals("developer", ignoreCase = true)
     // Semua admin selalu bercentang (dulu hanya admin yang punya label/gaya → banyak admin tanpa centang).
-    val admin = (catatan?.role ?: role) == UserRole.ADMIN || adalahTagPremium(t)
+    val moderator = (catatan?.role ?: role) == UserRole.ADMIN
+    val admin = moderator || adalahTagPremium(t)
     if (!developer && !admin) return null
+    // Premium biasa: centang selalu biru. Warna custom hanya untuk Developer & Moderator.
+    if (!developer && !moderator) return WarnaCentangBiru
     val gaya = if (developer) gayaDev else gayaAdmin
     return if (gaya.isBlank()) WarnaCentangBiru else warnaCentangDariGaya(gaya)
 }

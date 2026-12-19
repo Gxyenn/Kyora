@@ -208,9 +208,9 @@ private val daftarBenefitData = listOf(
     BenefitPremiumItem(
         id = "centang",
         icon = KyoraIcons.CheckCircle,
-        judul = "Centang custom",
-        ringkas = "Centang di samping nama, warnanya bisa kamu ganti.",
-        detail = "Tambahkan ikon centang terverifikasi di samping username dengan palet warna khusus Premium yang bisa diganti kapan saja.",
+        judul = "Centang biru",
+        ringkas = "Centang biru terverifikasi di samping namamu.",
+        detail = "Ikon centang biru terverifikasi tampil di samping username-mu di chat, komentar, profil, dan Leaderboard selama Premium aktif.",
     ),
     BenefitPremiumItem(
         id = "tampil",
@@ -766,7 +766,7 @@ private fun KartuPaket(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ChipBenefitMini("3× Lipat XP")
-                    ChipBenefitMini("Centang Custom")
+                    ChipBenefitMini("Centang Biru")
                     ChipBenefitMini("Aktif ${pkg.durationDays} Hari")
                     ChipBenefitMini("+${com.kyora.app.data.formatAngka(com.kyora.app.data.bonusKyrstalPaket(pkg.durationDays).toLong())} Kyrstal")
                 }
@@ -1097,7 +1097,7 @@ fun BannerPremium(
             ) {
                 listOf(
                     KyoraIcons.Speed to "3× XP",
-                    KyoraIcons.CheckCircle to "Centang custom",
+                    KyoraIcons.CheckCircle to "Centang biru",
                     KyoraIcons.Image to "Background & GIF",
                     KyoraIcons.ChatBubble to "Popup chat",
                     KyoraIcons.Comment to "15 komentar",

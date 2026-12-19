@@ -10344,10 +10344,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
-      // Developer DAN admin boleh memakai/mengatur gaya tag.
+      // Hanya Developer DAN admin/moderator yang boleh memakai/mengatur gaya tag.
       const premiumAktif = (await sedangPremium(who.sub).catch(() => ({ aktif: false }))).aktif;
-      if (!premiumAktif && !(await bolehPanelAdmin(who))) {
-        return fail(403, "Hanya Developer, admin, atau Premium yang boleh mengubah gaya tag");
+      // Premium biasa tidak bisa lagi mengganti warna centang (selalu biru); khusus Developer/Moderator.
+      if (!(await bolehPanelAdmin(who))) {
+        return fail(403, "Hanya Developer atau Moderator yang boleh mengubah gaya tag & warna centang");
       }
       const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 40);
       // Target "premium": gaya badge PREMIUM milik Developer/admin yang juga Premium aktif.

@@ -290,7 +290,7 @@ private fun ChipInfo(teks: String) {
 /** Keuntungan Premium yang terbuka, sama dengan daftar di tab Benefit halaman Premium. */
 private val DAFTAR_KEUNTUNGAN: List<Pair<ImageVector, String>> = listOf(
     KyoraIcons.Speed to "3× XP per menit",
-    KyoraIcons.CheckCircle to "Centang custom",
+    KyoraIcons.CheckCircle to "Centang biru",
     KyoraIcons.Image to "Background profil",
     KyoraIcons.Image to "Foto profil GIF",
     KyoraIcons.ChatBubble to "Popup chat kecil",

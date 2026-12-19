@@ -171,7 +171,8 @@ fun ProfileSettingsScreen(
     val bolehAturTag = adalahDev || user?.role == com.kyora.app.data.UserRole.ADMIN
     // Premium aktif: boleh merakit badge & warna centang sendiri (tanpa bingkai/panel admin).
     val premiumAktif = (user?.premiumUntil ?: 0L) > System.currentTimeMillis()
-    val bolehAturBadge = bolehAturTag || premiumAktif
+    // Warna centang custom hanya untuk Developer & Moderator; Premium selalu centang biru.
+    val bolehAturBadge = bolehAturTag
     // Developer menyimpan gayanya di devTagStyle; Admin di adminTagStyle (terpisah).
     val kodeAwalTag = if (adalahDev) user?.devTagStyle else user?.adminTagStyle?.ifBlank { null } ?: "azure.kapsul.perisai"
     var tagTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalTag).kode) }

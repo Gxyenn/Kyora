@@ -198,7 +198,7 @@ fun SettingsScreen(
                 KartuBagian(
                     KyoraIcons.Verified,
                     "Kyora Premium",
-                    if (aktif) "Aktif — 3× XP, badge & centang custom" else "Mulai Rp5.000 / bulan · 3× XP, badge & centang custom",
+                    if (aktif) "Aktif — 3× XP, centang biru" else "Mulai Rp5.000 / bulan · 3× XP, centang biru",
                 ) {
                     com.kyora.app.ui.components.ActionRow(
                         label = if (aktif) "Lihat / perpanjang Premium" else "Beli Premium",
