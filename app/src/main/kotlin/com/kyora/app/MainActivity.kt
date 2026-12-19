@@ -549,6 +549,8 @@ private fun KyoraApp() {
                             gateScope.launch {
                                 PlayerHub.close()
                                 repo.signOut(context)
+                                // Sama seperti keluar biasa: ulang dari kebijakan & perkenalan.
+                                masukLagi = true
                                 gate = EntryGate.Splash
                             }
                         },
@@ -602,8 +604,8 @@ private fun KyoraApp() {
 
                     // 3. Baru aplikasi.
                     else -> KyoraShell(
-                        // Keluar dari akun memutar ulang alur penyambut (splash) lalu langsung
-                        // berhenti di bagian login — syarat & ketentuan tidak ditanyakan lagi.
+                        // Keluar dari akun memutar ulang seluruh alur pembuka: splash, kebijakan
+                        // (persetujuan ulang), perkenalan, lalu login.
                         // Pemutar ikut dihentikan: kalau tidak, posisi tonton akun lama akan
                         // tercatat sebagai milik akun berikutnya (riwayat “nyasar”).
                         onSignedOut = {

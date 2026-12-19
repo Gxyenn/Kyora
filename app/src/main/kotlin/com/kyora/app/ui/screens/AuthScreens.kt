@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -309,44 +310,12 @@ fun SplashScreen(onFinished: () -> Unit) {
 
 /* --------------------------------------------------------------------------------- onboarding ---- */
 
-private data class IntroStep(
-    val icon: ImageVector,
-    /** Keterangan singkat di dalam pil di atas judul. */
-    val pil: String,
-    val title: String,
-    val body: String,
-)
+private data class IntroStep(val title: String, val body: String)
 
 private val INTRO_STEPS = listOf(
-    IntroStep(
-        KyoraIcons.PlayCircle,
-        "Layar penuh · Tanpa iklan",
-        "Tonton tanpa gangguan",
-        "Episode diputar langsung di aplikasi dengan layar terisi penuh, tanpa jendela browser " +
-            "dan tanpa iklan. Setiap episode juga bisa diunduh untuk ditonton luring.",
-    ),
-    IntroStep(
-        KyoraIcons.Person,
-        "Foto · Nama · Bingkai",
-        "Profilmu, gayamu",
-        "Pasang foto profil sendiri atau pilih dari ikon yang tersedia, ubah nama tampilan, dan " +
-            "simpan perubahannya kapan saja dari halaman pengaturan profil.",
-    ),
-    IntroStep(
-        KyoraIcons.Bookmark,
-        "Bookmark · Riwayat · Kabar",
-        "Koleksimu aman",
-        "Bookmark dan riwayat tersimpan di akunmu, jadi tetap ada walau dipasang ulang atau ganti " +
-            "perangkat — dan kabar episode baru datang lengkap dengan posternya.",
-    ),
-    // Langkah terakhir: layar sambutan + pratinjau login (gambar hero-nya kartu akun, bukan ikon).
-    IntroStep(
-        KyoraIcons.Verified,
-        "Cuma email & nama",
-        "Selamat datang!",
-        "Masuk pakai akun Google. Kami cuma butuh email dan nama, tidak ada yang lain. " +
-            "Yuk mulai nonton.",
-    ),
+    IntroStep("Tonton tanpa gangguan", "Layar penuh, tanpa iklan, dan bisa diunduh."),
+    IntroStep("Profilmu, gayamu", "Foto, nama, bingkai, dan lencana."),
+    IntroStep("Koleksimu aman", "Bookmark dan riwayat ikut ke mana pun."),
 )
 
 private val POIN_KEBIJAKAN = listOf(
@@ -371,10 +340,9 @@ private fun android.content.Context.cariActivity(): android.app.Activity? {
  * Alur pembuka setelah splash, dua fase:
  *
  * 1. **Kebijakan** — layar tunggal (Tolak / Setuju), tampil lebih dulu sebelum perkenalan.
- *    Tolak menutup aplikasi. Fase ini dilewati bila kebijakan sudah pernah disetujui.
- * 2. **Perkenalan** — langkah demi langkah ala layar sambutan: maskot besar, pil keterangan,
- *    judul tengah, titik penanda, tombol bulat besar, dan bisa digeser. Langkah terakhir
- *    adalah sambutan dengan pratinjau login.
+ *    Tolak menutup aplikasi. Selalu tampil lagi setelah keluar akun.
+ * 2. **Perkenalan** — tiga halaman dengan pager yang mengikuti jari; gambar tiap halaman adalah
+ *    pratinjau mini fitur aslinya, dan tombol bundar memanjang jadi "Mulai" di halaman akhir.
  *
  * Seluruh layar ini tanpa garis tepi (border): bidang dibedakan lewat isian kaca saja.
  */
@@ -383,7 +351,8 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
     var tampilPrivasi by remember { mutableStateOf(false) }
-    var kebijakanSelesai by remember { mutableStateOf(repo.termsAccepted) }
+    // Selalu mulai dari kebijakan: juga saat pengguna keluar akun lalu kembali ke sini.
+    var kebijakanSelesai by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().introSurface()) {
         AnimatedContent(
@@ -580,20 +549,18 @@ private fun KebijakanFase(
     }
 }
 
-/** Fase 2 — perkenalan langkah demi langkah, bisa digeser kiri/kanan. */
+/** Fase 2 — perkenalan tiga langkah. Pager sungguhan: isinya mengikuti jari dan bergeser berlapis (parallax). */
 @Composable
 private fun LangkahPenyambut(onSelesai: () -> Unit) {
-    var step by remember { mutableIntStateOf(0) }
-    var arah by remember { mutableIntStateOf(1) }
-    val terakhir = step == INTRO_STEPS.lastIndex
+    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { INTRO_STEPS.size })
+    val scope = rememberCoroutineScope()
     val mengambang = rememberMengambang()
     val lembut = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    val terakhir = pager.currentPage == INTRO_STEPS.lastIndex
+    val posisi = pager.currentPage + pager.currentPageOffsetFraction
 
-    fun maju() {
-        if (step >= INTRO_STEPS.lastIndex) onSelesai() else { arah = 1; step++ }
-    }
-    fun mundur() {
-        if (step > 0) { arah = -1; step-- }
+    fun keHalaman(n: Int) {
+        scope.launch { pager.animateScrollToPage(n, animationSpec = tween(800, easing = lembut)) }
     }
 
     Column(
@@ -601,299 +568,340 @@ private fun LangkahPenyambut(onSelesai: () -> Unit) {
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp)
-            .geserHorizontal(step) { total ->
-                if (total < -90f) maju() else if (total > 90f) mundur()
-            },
+            .padding(horizontal = 28.dp),
     ) {
         Spacer(Modifier.height(20.dp))
 
-        // ── kepala: logo + nama, "Lewati" di kanan ─────────────────────────────────────
+        // ── kepala: penghitung halus di kiri, "Lewati" di kanan ────────────────────────
         Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            KyoraMascotCard(size = 38.dp, cornerPercent = 0.3f)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "Kyora",
-                color = KyoraForeground,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.3).sp,
-            )
+            AnimatedContent(
+                targetState = pager.currentPage,
+                transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(200)) },
+                label = "hitungHalaman",
+            ) { h ->
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("0${h + 1}", color = KyoraForeground, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        " / 0${INTRO_STEPS.size}",
+                        color = KyoraMutedForeground,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+            }
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(visible = !terakhir, enter = fadeIn(tween(400)), exit = fadeOut(tween(300))) {
                 Text(
                     "Lewati",
                     color = KyoraMutedForeground,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { arah = 1; step = INTRO_STEPS.lastIndex }
+                        .clickable { keHalaman(INTRO_STEPS.lastIndex) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 )
             }
         }
 
-        // ── isi tengah ─────────────────────────────────────────────────────────────────
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val tinggi = maxHeight
+        // ── halaman: gambar & teks bergerak dengan kecepatan berbeda ──────────────────
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { halaman ->
+            val s = INTRO_STEPS[halaman]
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = tinggi),
+                Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AnimatedContent(
-                    targetState = step,
-                    transitionSpec = {
-                        val a = arah
-                        (fadeIn(tween(620, easing = lembut)) +
-                            slideInHorizontally(tween(760, easing = lembut)) { it / 7 * a }) togetherWith
-                            (fadeOut(tween(300)) +
-                                slideOutHorizontally(tween(500, easing = lembut)) { -it / 9 * a })
+                Box(
+                    Modifier.graphicsLayer {
+                        val o = (pager.currentPage - halaman) + pager.currentPageOffsetFraction
+                        val a = 1f - kotlin.math.abs(o).coerceIn(0f, 1f)
+                        alpha = a
+                        scaleX = 0.88f + 0.12f * a
+                        scaleY = 0.88f + 0.12f * a
+                        translationX = -o * size.width * 0.35f
+                        translationY = mengambang * 7f
                     },
-                    label = "langkahSambutan",
-                ) { index ->
-                    val s = INTRO_STEPS[index]
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (index == INTRO_STEPS.lastIndex) {
-                            PratinjauLogin(mengambang)
-                        } else {
-                            HeroLangkah(s.icon, index == 0, mengambang)
-                        }
-                        Spacer(Modifier.height(30.dp))
-                        PilKeterangan(s.pil, s.icon, emas = index == INTRO_STEPS.lastIndex)
-                        Spacer(Modifier.height(18.dp))
-                        Text(
-                            s.title,
-                            color = KyoraForeground,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = (-0.8).sp,
-                            lineHeight = 38.sp,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            s.body,
-                            color = KyoraMutedForeground,
-                            fontSize = 15.sp,
-                            lineHeight = 23.sp,
-                            textAlign = TextAlign.Center,
-                        )
+                ) {
+                    when (halaman) {
+                        0 -> HeroPemutar()
+                        1 -> HeroProfil()
+                        else -> HeroKoleksi()
                     }
                 }
-            }
-        }
-
-        // ── titik penanda ──────────────────────────────────────────────────────────────
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            INTRO_STEPS.indices.forEach { i ->
-                val aktif = i == step
-                val w by animateFloatAsState(
-                    targetValue = if (aktif) 30f else 8f,
-                    animationSpec = tween(520, easing = lembut),
-                    label = "titikW$i",
-                )
-                Box(
-                    Modifier
-                        .size(width = w.dp, height = 8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush
-                            else androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.2f)),
-                        ),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(22.dp))
-        TombolBulat(
-            label = if (terakhir) "Mulai sekarang" else "Lanjut",
-            onClick = { maju() },
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            if (terakhir) "Gratis, tanpa kartu, tanpa ribet." else "Geser untuk lanjut",
-            color = KyoraMutedForeground.copy(alpha = 0.85f),
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-/** Geser horizontal: [saatSelesai] menerima total gerakan (negatif = ke kiri = lanjut). */
-private fun Modifier.geserHorizontal(kunci: Any, saatSelesai: (Float) -> Unit): Modifier =
-    this.pointerInput(kunci) {
-        var total = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { total = 0f },
-            onDragEnd = { saatSelesai(total) },
-            onDragCancel = { total = 0f },
-            onHorizontalDrag = { _, d -> total += d },
-        )
-    }
-
-/** Gambar utama langkah: ubin besar mengambang dengan cahaya lembut di belakangnya. */
-@Composable
-private fun HeroLangkah(ikon: ImageVector, pakaiMaskot: Boolean, mengambang: Float) {
-    Box(
-        Modifier
-            .size(230.dp)
-            .graphicsLayer { translationY = mengambang * 8f },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(230.dp)
-                .background(
-                    Brush.radialGradient(listOf(KyoraPrimary.copy(alpha = 0.28f), Color.Transparent)),
-                    CircleShape,
-                ),
-        )
-        if (pakaiMaskot) {
-            KyoraMascotCard(size = 136.dp)
-        } else {
-            Box(
-                Modifier
-                    .size(136.dp)
-                    .clip(RoundedCornerShape(34.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF1C1A24), Color(0xFF131219)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(ikon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(62.dp))
-            }
-        }
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 30.dp, end = 36.dp)
-                .size(14.dp)
-                .background(KyoraPrimary, CircleShape),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(bottom = 34.dp, start = 34.dp)
-                .size(10.dp)
-                .background(Color(0xFFF5C451), CircleShape),
-        )
-    }
-}
-
-/** Langkah terakhir: pratinjau kartu akun dengan tombol Google, seperti layar sambutan login. */
-@Composable
-private fun PratinjauLogin(mengambang: Float) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .graphicsLayer { translationY = mengambang * 6f }
-            .liquidKaca(RoundedCornerShape(30.dp), 1.2f)
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(58.dp).clip(CircleShape).background(KyoraCard),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(KyoraIcons.Person, null, tint = KyoraMutedForeground, modifier = Modifier.size(30.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Namamu di sini",
-                    color = KyoraForeground,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(7.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChipKecil("Lv.1", aktif = true)
-                    ChipKecil("Member", aktif = false)
+                Spacer(Modifier.height(36.dp))
+                Column(
+                    Modifier.graphicsLayer {
+                        val o = (pager.currentPage - halaman) + pager.currentPageOffsetFraction
+                        alpha = (1f - kotlin.math.abs(o) * 1.6f).coerceIn(0f, 1f)
+                        translationX = -o * size.width * 0.12f
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        s.title,
+                        color = KyoraForeground,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.7).sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        s.body,
+                        color = KyoraMutedForeground,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF22C55E).copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(KyoraIcons.CheckCircle, null, tint = Color(0xFF34D399), modifier = Modifier.size(20.dp))
-            }
         }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(Color.White),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Box(
-                Modifier.size(24.dp).clip(CircleShape).background(Color(0xFFF1F5FF)),
-                contentAlignment = Alignment.Center,
+
+        // ── bawah: titik yang melar mengikuti geseran + tombol yang memanjang di akhir ──
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("G", color = Color(0xFF4285F4), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                INTRO_STEPS.indices.forEach { i ->
+                    val dekat = 1f - kotlin.math.abs(i - posisi).coerceIn(0f, 1f)
+                    Box(
+                        Modifier
+                            .size(width = (8f + 22f * dekat).dp, height = 8.dp)
+                            .clip(CircleShape)
+                            .background(lerp(Color.White.copy(alpha = 0.2f), KyoraPrimary, dekat))
+                            .clickable { keHalaman(i) },
+                    )
+                }
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "Lanjut dengan Google",
-                color = Color(0xFF1F1F1F),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+            val lebar by androidx.compose.animation.core.animateDpAsState(
+                targetValue = if (terakhir) 150.dp else 64.dp,
+                animationSpec = tween(650, easing = lembut),
+                label = "lebarTombol",
             )
+            val sentuh = remember { MutableInteractionSource() }
+            val ditekan by sentuh.collectIsPressedAsState()
+            val skala by animateFloatAsState(
+                if (ditekan) 0.95f else 1f,
+                tween(220, easing = EaseOutCubic),
+                label = "tekanLanjut",
+            )
+            Row(
+                Modifier
+                    .width(lebar)
+                    .height(64.dp)
+                    .graphicsLayer { scaleX = skala; scaleY = skala }
+                    .clip(CircleShape)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                    .clickable(interactionSource = sentuh, indication = null) {
+                        if (terakhir) onSelesai() else keHalaman(pager.currentPage + 1)
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                AnimatedVisibility(
+                    visible = terakhir,
+                    enter = fadeIn(tween(350, delayMillis = 200)) +
+                        androidx.compose.animation.expandHorizontally(tween(500, easing = lembut)),
+                    exit = fadeOut(tween(150)) +
+                        androidx.compose.animation.shrinkHorizontally(tween(300)),
+                ) {
+                    Row {
+                        Text("Mulai", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
+                Icon(KyoraIcons.ChevronRight, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
         }
+        Spacer(Modifier.height(28.dp))
     }
 }
 
+private val KartuGelap = Brush.linearGradient(listOf(Color(0xFF1C1A24), Color(0xFF131219)))
+
 @Composable
-private fun ChipKecil(teks: String, aktif: Boolean) {
-    Text(
-        teks,
-        color = if (aktif) Color.White else KyoraMutedForeground,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (aktif) KyoraPrimary.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.1f))
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+private fun Garis(lebar: Int, tinggi: Int, alfa: Float) {
+    Box(
+        Modifier
+            .size(width = lebar.dp, height = tinggi.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = alfa)),
     )
 }
 
-/** Pil keterangan di atas judul: ikon dalam lingkaran + teks. [emas] untuk langkah sambutan. */
 @Composable
-private fun PilKeterangan(teks: String, ikon: ImageVector, emas: Boolean) {
-    val isi: Brush = if (emas) {
-        Brush.horizontalGradient(listOf(Color(0xFFF6C851), Color(0xFFDC9D2E)))
-    } else {
-        androidx.compose.ui.graphics.SolidColor(KyoraPrimary.copy(alpha = 0.18f))
-    }
-    Row(
+private fun CahayaHero() {
+    Box(
         Modifier
-            .clip(CircleShape)
-            .background(isi)
-            .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+            .size(230.dp)
+            .background(Brush.radialGradient(listOf(KyoraPrimary.copy(alpha = 0.22f), Color.Transparent)), CircleShape),
+    )
+}
+
+/** Langkah 1: kartu pemutar bersusun, tombol putar, dan bilah progres. */
+@Composable
+private fun HeroPemutar() {
+    Box(Modifier.size(width = 260.dp, height = 220.dp), contentAlignment = Alignment.Center) {
+        CahayaHero()
         Box(
-            Modifier.size(28.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(ikon, null, tint = if (emas) Color.White else KyoraPrimary, modifier = Modifier.size(16.dp))
-        }
-        Spacer(Modifier.width(9.dp))
-        Text(
-            teks,
-            color = if (emas) Color(0xFF3A2704) else KyoraForeground,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+            Modifier
+                .offset(y = (-42).dp)
+                .size(width = 200.dp, height = 110.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.White.copy(alpha = 0.07f)),
         )
+        Box(
+            Modifier
+                .offset(y = (-22).dp)
+                .size(width = 222.dp, height = 120.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.White.copy(alpha = 0.10f)),
+        )
+        Box(
+            Modifier
+                .offset(y = 14.dp)
+                .size(width = 240.dp, height = 140.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(KartuGelap),
+        ) {
+            Box(Modifier.align(Alignment.TopStart).padding(16.dp)) { Garis(56, 8, 0.18f) }
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(18.dp)) {
+                    val segitiga = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * 0.15f, 0f)
+                        lineTo(size.width, size.height / 2f)
+                        lineTo(size.width * 0.15f, size.height)
+                        close()
+                    }
+                    drawPath(segitiga, Color.White)
+                }
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.42f)
+                        .fillMaxHeight()
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                )
+            }
+        }
+    }
+}
+
+/** Langkah 2: kartu profil — avatar bercincin, nama, level, dan centang. */
+@Composable
+private fun HeroProfil() {
+    Box(Modifier.size(width = 260.dp, height = 220.dp), contentAlignment = Alignment.Center) {
+        CahayaHero()
+        Row(
+            Modifier
+                .size(width = 244.dp, height = 112.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(KartuGelap)
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(66.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(KyoraPrimary, Color(0xFFF5C451)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(56.dp).clip(CircleShape).background(KyoraCard),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(KyoraIcons.Person, null, tint = KyoraMutedForeground, modifier = Modifier.size(28.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Garis(98, 12, 0.85f)
+                Garis(64, 8, 0.22f)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Lv.1",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(KyoraPrimary.copy(alpha = 0.85f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    Icon(KyoraIcons.Verified, null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Langkah 3: tiga baris koleksi bersusun dengan penanda bookmark. */
+@Composable
+private fun HeroKoleksi() {
+    val warna = listOf(
+        Color(0xFF7052E8) to Color(0xFF4A52C9),
+        Color(0xFFF5C451) to Color(0xFFDC9D2E),
+        Color(0xFF34D399) to Color(0xFF0EA5A4),
+    )
+    val geser = listOf(0, 14, (-8))
+    Box(Modifier.size(width = 260.dp, height = 220.dp), contentAlignment = Alignment.Center) {
+        CahayaHero()
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            warna.forEachIndexed { i, (a, b) ->
+                Row(
+                    Modifier
+                        .offset(x = geser[i].dp)
+                        .size(width = 232.dp, height = 56.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (i == 0) KartuGelap else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.08f))))
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Brush.linearGradient(listOf(a, b))),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Garis(104 - i * 14, 9, 0.8f)
+                        Garis(62, 7, 0.2f)
+                    }
+                    Icon(
+                        KyoraIcons.Bookmark,
+                        null,
+                        tint = if (i == 1) Color.White.copy(alpha = 0.3f) else KyoraPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -938,46 +946,29 @@ private fun TombolBulat(
 /**
  * Gerbang login Google.
  *
- * Membuka **Google Account Picker** (sheet akun asli milik sistem), bukan WebView dan bukan dialog
- * buatan sendiri.
+ * Sengaja ringkas: logo, satu judul, satu kalimat, tombol, dan satu baris persetujuan.
+ * Membuka **Google Account Picker** (sheet akun asli milik sistem), bukan WebView.
  */
 @Composable
 fun LoginScreen(
     onSignedIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val mengambangLogin = rememberMengambang()
+    val mengambang = rememberMengambang()
     val repo = KyoraApplication.repo
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var appear by remember { mutableStateOf(false) }
-    // Tiga bagian masuk berurutan (70 ms): penanda langkah → judul → tombol. Satu gerakan besar
-    // sekaligus terasa kaku; urutan kecil seperti ini membuat layar "menyusun diri".
-    val masukAtas by animateFloatAsState(
-        targetValue = if (appear) 1f else 0f,
-        animationSpec = tween(460, easing = EaseOutCubic),
-        label = "loginAtas",
-    )
-    val masukTengah by animateFloatAsState(
-        targetValue = if (appear) 1f else 0f,
-        animationSpec = tween(560, delayMillis = 90, easing = EaseOutCubic),
-        label = "loginTengah",
-    )
-    val masukBawah by animateFloatAsState(
-        targetValue = if (appear) 1f else 0f,
-        animationSpec = tween(560, delayMillis = 190, easing = EaseOutCubic),
-        label = "loginBawah",
-    )
-    val napasHero = rememberInfiniteTransition(label = "loginHero")
-    val skalaHero by napasHero.animateFloat(
-        0.99f, 1.01f,
-        infiniteRepeatable(tween(4_200, easing = EaseInOut), RepeatMode.Reverse),
-        label = "loginSkala",
-    )
-    LaunchedEffect(Unit) { appear = true }
+    val lembut = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    val masukAtas = remember { Animatable(0f) }
+    val masukBawah = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { masukAtas.animateTo(1f, tween(900, easing = lembut)) }
+    LaunchedEffect(Unit) {
+        delay(200)
+        masukBawah.animateTo(1f, tween(900, easing = lembut))
+    }
 
     Box(Modifier.fillMaxSize().introSurface()) {
         Column(
@@ -987,168 +978,111 @@ fun LoginScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 28.dp),
         ) {
-            Spacer(Modifier.height(18.dp))
-            Spacer(Modifier.weight(1f))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = masukAtas.value
+                        translationY = (1f - masukAtas.value) * 20f
+                    },
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.graphicsLayer { translationY = mengambang * 8f }) {
+                    KyoraMascotCard(size = 104.dp)
+                }
+                Spacer(Modifier.height(26.dp))
+                Text(
+                    "Masuk ke Kyora",
+                    color = KyoraForeground,
+                    fontSize = 29.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.7).sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Simpan bookmark dan riwayatmu.",
+                    color = KyoraMutedForeground,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
 
             Column(
                 Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = masukTengah
-                        translationY = (1f - masukTengah) * 18f
+                        alpha = masukBawah.value
+                        translationY = (1f - masukBawah.value) * 24f
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    Modifier.graphicsLayer {
-                        scaleX = skalaHero
-                        scaleY = skalaHero
-                    },
-                ) {
-                    Box(Modifier.graphicsLayer { translationY = mengambangLogin * 10f }) {
-                        KyoraMascotCard(size = 116.dp)
-                    }
-                }
-                Spacer(Modifier.height(22.dp))
-                Text(
-                    "Masuk ke Kyora",
-                    color = KyoraForeground,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp,
-                )
-                Spacer(Modifier.height(9.dp))
-                Text(
-                    "Gunakan akun Google untuk menyimpan bookmark, riwayat, dan ikut berkomentar.",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.5.sp,
-                    lineHeight = 19.sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            Spacer(Modifier.height(30.dp))
-
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = masukBawah
-                        translationY = (1f - masukBawah) * 22f
-                    },
-            ) {
-            GoogleButton(
-                busy = busy,
-                onClick = {
-                    message = null
-                    busy = true
-                    scope.launch {
-                        val result = repo.signInWithGoogle(context)
-                        busy = false
-                        when (result) {
-                            is GoogleSignInResult.Success -> onSignedIn()
-                            is GoogleSignInResult.Cancelled -> Unit
-                            is GoogleSignInResult.Unavailable -> message = result.message
-                            is GoogleSignInResult.Failed -> message = result.message
-                        }
-                    }
-                },
-            )
-            }
-
-            // Jalan keluar bila login otomatis tidak menemukan akun: pilih akunnya sendiri.
-            // Berguna saat di perangkat ada lebih dari satu akun Google.
-            if (message != null) {
-                Spacer(Modifier.height(10.dp))
-                TextButton(
+                GoogleButton(
+                    busy = busy,
                     onClick = {
                         message = null
                         busy = true
                         scope.launch {
-                            val hasil = repo.pickGoogleAccount(context)
+                            val result = repo.signInWithGoogle(context)
                             busy = false
-                            when (hasil) {
+                            when (result) {
                                 is GoogleSignInResult.Success -> onSignedIn()
                                 is GoogleSignInResult.Cancelled -> Unit
-                                is GoogleSignInResult.Unavailable -> message = hasil.message
-                                is GoogleSignInResult.Failed -> message = hasil.message
+                                is GoogleSignInResult.Unavailable -> message = result.message
+                                is GoogleSignInResult.Failed -> message = result.message
                             }
                         }
                     },
-                ) {
+                )
+
+                // Jalan keluar bila login otomatis tidak menemukan akun: pilih akunnya sendiri.
+                if (message != null) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(
+                        onClick = {
+                            message = null
+                            busy = true
+                            scope.launch {
+                                val hasil = repo.pickGoogleAccount(context)
+                                busy = false
+                                when (hasil) {
+                                    is GoogleSignInResult.Success -> onSignedIn()
+                                    is GoogleSignInResult.Cancelled -> Unit
+                                    is GoogleSignInResult.Unavailable -> message = hasil.message
+                                    is GoogleSignInResult.Failed -> message = hasil.message
+                                }
+                            }
+                        },
+                    ) {
+                        Text("Pilih akun Google", color = KyoraPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                message?.let {
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        "Pilih akun Google",
-                        color = KyoraPrimary,
+                        it,
+                        color = KyoraRose,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 17.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
+
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Dengan masuk, kamu setuju ", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                    Text(
+                        "Kebijakan Privasi",
+                        color = KyoraPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { uriHandler.openUri(KyoraLinks.PRIVACY) },
+                    )
+                }
+                Spacer(Modifier.height(26.dp))
             }
-
-            message?.let {
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    it,
-                    color = KyoraRose,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            // Persetujuan + tautan kebijakan privasi. Ditulis di sini (bukan hanya di langkah
-            // onboarding) supaya pengguna yang masuk lewat jalur "masuk lagi" tetap melihatnya,
-            // dan bisa membacanya sebelum menekan tombol Google.
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Dengan melanjutkan, kamu menyetujui",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    "Kebijakan Privasi",
-                    color = KyoraPrimary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.clickable { uriHandler.openUri(KyoraLinks.PRIVACY) },
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    KyoraIcons.Lock,
-                    contentDescription = null,
-                    tint = KyoraMutedForeground,
-                    modifier = Modifier.size(12.dp),
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    "Kyora tidak pernah melihat kata sandi Google-mu",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -1158,73 +1092,34 @@ private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
     val sentuh = remember { MutableInteractionSource() }
     val ditekan by sentuh.collectIsPressedAsState()
     val skala by animateFloatAsState(
-        if (ditekan) 0.95f else 1f,
-        spring(dampingRatio = 0.45f, stiffness = 520f),
+        if (ditekan) 0.97f else 1f,
+        tween(220, easing = EaseOutCubic),
         label = "tekanGoogle",
-    )
-    // Kilau halus menyapu tombol selagi menunggu ditekan.
-    val kilau by rememberInfiniteTransition(label = "kilauGoogle").animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(2600, easing = LinearEasing)),
-        label = "kilauGeser",
-    )
-    val warnaTombol by animateColorAsState(
-        if (busy) Color(0xFFE8EEFF) else Color.White,
-        label = "warnaGoogle",
     )
     Row(
         Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(60.dp)
             .graphicsLayer { scaleX = skala; scaleY = skala }
-            .clip(RoundedCornerShape(18.dp))
-            .background(warnaTombol)
-            .drawWithContent {
-                drawContent()
-                if (!busy) {
-                    val x = (-0.4f + 1.8f * kilau) * size.width
-                    drawRect(
-                        Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color(0x33A5C4FF), Color.Transparent),
-                            startX = x - size.width * 0.2f,
-                            endX = x + size.width * 0.2f,
-                        ),
-                    )
-                }
-            }
+            .clip(CircleShape)
+            .background(Color.White)
             .clickable(interactionSource = sentuh, indication = null, enabled = !busy) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(
-                color = KyoraPrimary,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(20.dp),
-            )
+            CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
-            Text(
-                "Menghubungkan…",
-                color = Color(0xFF1F1F1F),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("Menghubungkan…", color = Color(0xFF1F1F1F), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         } else {
             Box(
-                Modifier.size(26.dp).clip(CircleShape).background(Color(0xFFF1F5FF)),
+                Modifier.size(28.dp).clip(CircleShape).background(Color(0xFFF1F5FF)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("G", color = Color(0xFF4285F4), fontSize = 16.sp, fontWeight = FontWeight.Black)
+                Text("G", color = Color(0xFF4285F4), fontSize = 17.sp, fontWeight = FontWeight.Black)
             }
             Spacer(Modifier.width(12.dp))
-            Text(
-                "Lanjutkan dengan Google",
-                color = Color(0xFF1F1F1F),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("Lanjut dengan Google", color = Color(0xFF1F1F1F), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
-
-/* ------------------------------------------------------------------------------- shared ---- */
