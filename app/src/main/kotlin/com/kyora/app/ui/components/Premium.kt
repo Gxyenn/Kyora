@@ -1106,6 +1106,7 @@ fun PremiumScreen(onBack: () -> Unit) {
             checkoutId = checkout?.checkoutId.orEmpty(),
             note = buktiCatatan.trim(),
         ).onSuccess {
+            com.kyora.app.data.PremiumRayakan.menunggu = true
             buktiUri = null
             buktiCatatan = ""
             checkout = null
@@ -1125,8 +1126,8 @@ fun PremiumScreen(onBack: () -> Unit) {
         qrisTersimpan = false
         repo.cloud.premiumCheckout(pkg.id)
             .onSuccess {
+                // Membuka QRIS BUKAN pembelian: status "menunggu" baru dinyalakan setelah bukti terkirim.
                 checkout = it
-                com.kyora.app.data.PremiumRayakan.menunggu = true
             }
             .onFailure {
                 checkoutError = it.message ?: "Gagal membuat QRIS dinamis"
@@ -1606,16 +1607,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                                         },
                                     )
 
-                                    if (sisaDetik > 0L) {
-                                        Text(
-                                            "Menunggu pembayaran · %02d:%02d".format(sisaDetik / 60, sisaDetik % 60),
-                                            color = UnguPremiumTerang,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    } else {
+                                    // Tanpa hitung mundur di layar; QRIS yang sudah kedaluwarsa tetap bisa dibuat ulang.
+                                    if (sisaDetik <= 0L && System.currentTimeMillis() >= co.expiresAt) {
                                         TombolGlow(
                                             teks = "QRIS kedaluwarsa · Buat Baru",
                                             onClick = { scope.launch { buatQrisDinamis(pkg) } },

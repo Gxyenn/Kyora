@@ -10285,7 +10285,8 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       const pkg = cariPaketPremium(String(payload.package_id ?? ""));
       if (!pkg) return fail(400, "Paket Premium tidak valid");
       const co = await buatCheckoutUnik(who.sub, pkg);
-      void kabarkanPembelianPremium(who, "checkout", pkg.name, co.amount, co.id);
+      // Membuka QRIS belum berarti membeli: Developer baru dikabari setelah bukti bayar dikirim
+      // (`/premium/request`).
       return ok({
         checkout_id: co.id,
         package_id: pkg.id,
