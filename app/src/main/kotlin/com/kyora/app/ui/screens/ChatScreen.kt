@@ -208,7 +208,7 @@ fun ChatScreen(
 
     // Lampiran diunggah begitu dipilih; tombol kirim baru aktif setelah semuanya terunggah.
     val lampiran = remember { mutableStateListOf<Lampiran>() }
-    UnggahOtomatis(lampiran, repo.cloud)
+    UnggahOtomatis(lampiran, repo.cloud, jenis = "chat_pb")
 
     // Pesan yang sedang dikirim / belum muncul dari server, supaya tidak "menghilang".
     val tertunda = remember(peerId) { mutableListOf<Pair<InboxItem, Set<String>>>() }
@@ -679,9 +679,9 @@ fun ChatScreen(
                     lampiran.forEach { item ->
                         LampiranPreview(
                             item = item,
-                            onRemove = { lampiran.remove(item) },
+                            onRemove = { com.kyora.app.ui.components.hapusLampiran(lampiran, item, repo.cloud) },
                             onUlang = { ulangiUnggah(lampiran, item) },
-                            onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
+                            onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it, repo.cloud) },
                         )
                     }
                 }

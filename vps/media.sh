@@ -56,29 +56,54 @@ rujukan_pg() {
     ) s WHERE x IS NOT NULL"
 }
 
-# ID media bukti yang masih dirujuk di sqld (sumber data transaksi di VPS).
-# Gagal = cetak apa pun ke stderr dan keluar 1; pemanggil memutuskan.
+# ID media yang masih dirujuk di sqld (inbox/chat PB, global_messages jendela 50 terbaru,
+# clan_chat_messages jendela 50 terbaru, dan bukti premium_requests).
+# Gagal = keluar 1; pemanggil memutuskan agar tidak salah hapus.
 rujukan_sqld() {
   command -v python3 >/dev/null 2>&1 || return 1
+  local pengumuman_ids
+  pengumuman_ids="$(psql_a -c "SELECT id::text FROM public.global_rooms WHERE kind = 'announcement'" 2>/dev/null || true)"
+  local semua_rooms
+  semua_rooms="$(psql_a -c "SELECT id::text FROM public.global_rooms" 2>/dev/null || true)"
   local jawab
-  jawab="$(Q="SELECT proof_url FROM premium_requests WHERE proof_url LIKE '%/media/%'" python3 -c 'import json,os;print(json.dumps({"requests":[{"type":"execute","stmt":{"sql":os.environ["Q"]}},{"type":"close"}]}))' \
-    | dk run --rm -i --network kyora_default curlimages/curl:8.11.1 -sS -m 45 \
+  jawab="$(PENGUMUMAN="$pengumuman_ids" ROOMS="$semua_rooms" python3 -c '
+import json, os
+reqs = [
+  {"type":"execute","stmt":{"sql":"SELECT proof_url FROM premium_requests WHERE proof_url LIKE '\''%/media/%'\''"}},
+  {"type":"execute","stmt":{"sql":"SELECT body FROM inbox WHERE body LIKE '\''%/media/%'\''"}},
+  {"type":"execute","stmt":{"sql":"SELECT clan_id, body FROM clan_chat_messages WHERE deleted_at IS NULL AND body LIKE '\''%/media/%'\'' ORDER BY created_at DESC LIMIT 5000"}},
+]
+peng = set(x.strip() for x in os.environ.get("PENGUMUMAN","").splitlines() if x.strip())
+rooms = [x.strip() for x in os.environ.get("ROOMS","").splitlines() if x.strip()]
+for rid in rooms:
+  if rid in peng:
+    reqs.append({"type":"execute","stmt":{"sql":"SELECT body FROM global_messages WHERE room_id = ? AND deleted_at IS NULL AND body LIKE '\''%/media/%'\''","args":[{"type":"text","value":rid}]}})
+  else:
+    reqs.append({"type":"execute","stmt":{"sql":"SELECT body FROM (SELECT body, deleted_at FROM global_messages WHERE room_id = ? ORDER BY created_at DESC LIMIT 50) WHERE deleted_at IS NULL AND body LIKE '\''%/media/%'\''","args":[{"type":"text","value":rid}]}})
+reqs.append({"type":"close"})
+print(json.dumps({"requests": reqs}))
+' | dk run --rm -i --network kyora_default curlimages/curl:8.11.1 -sS -m 45 \
         -H 'Content-Type: application/json' --data-binary @- http://sqld:8080/v2/pipeline 2>/dev/null)" || return 1
   python3 -c '
 import sys, json, re
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(1)
-r = d.get("results", [{}])[0]
-if r.get("type") != "ok": sys.exit(1)
-for row in r["response"]["result"].get("rows", []):
-    for c in row:
-        v = "" if c.get("type") == "null" else str(c.get("value") or "")
-        m = re.search(r"/media/([0-9a-fA-F-]{36})", v)
-        if m: print(m.group(1))
+found = set()
+for res in d.get("results", []):
+    if res.get("type") != "ok": continue
+    resp = res.get("response", {})
+    if resp.get("type") != "execute": continue
+    for row in resp["result"].get("rows", []):
+        for c in row:
+            v = "" if c.get("type") == "null" else str(c.get("value") or "")
+            for m in re.finditer(r"/media/([0-9a-fA-F-]{36})", v):
+                found.add(m.group(1).lower())
+for x in sorted(found):
+    print(x)
 ' <<<"$jawab"
 }
 
-# Daftar id yatim: tidak dirujuk di Postgres, dan (untuk bukti) tidak dirujuk di sqld.
+# Daftar id yatim: tidak dirujuk di Postgres maupun sqld (melindungi stiker, qris, dan PB chat).
 # Argumen: termasuk_bukti(0/1) sqld_ok(0/1)
 hitung_yatim() {
   local termasuk_bukti="$1" sqld_ok="$2"
@@ -89,14 +114,20 @@ hitung_yatim() {
       UNION ALL
       SELECT substring(background_url from '/media/([0-9a-fA-F-]{36})') FROM public.users
       UNION ALL
+      SELECT substring(logo_url from '/media/([0-9a-fA-F-]{36})') FROM public.clans WHERE status = 'active'
+      UNION ALL
+      SELECT substring(banner_url from '/media/([0-9a-fA-F-]{36})') FROM public.clans WHERE status = 'active'
+      UNION ALL
       SELECT substring(proof_url from '/media/([0-9a-fA-F-]{36})') FROM public.premium_requests
       UNION ALL
-      SELECT substring(value->>'media_id' from '/media/([0-9a-fA-F-]{36})') FROM public.app_settings
-       WHERE key = 'premium_qris'
+      SELECT (m)[1] FROM public.app_settings, regexp_matches(value::text, '/media/([0-9a-fA-F-]{36})', 'g') AS m
+      UNION ALL
+      SELECT value->>'media_id' FROM public.app_settings WHERE key = 'premium_qris'
     )
     SELECT m.id::text, m.kind, m.ukuran FROM public.media m
-     WHERE m.kind <> 'qris'
-       AND NOT EXISTS (SELECT 1 FROM rujuk r WHERE r.x = m.id::text)
+     WHERE m.kind NOT IN ('qris', 'stiker')
+       AND m.created_at < now() - interval '30 minutes'
+       AND NOT EXISTS (SELECT 1 FROM rujuk r WHERE lower(r.x) = lower(m.id::text))
      ORDER BY m.created_at")
   local id kind ukuran
   if [ "$termasuk_bukti" = "0" ]; then
@@ -107,21 +138,32 @@ hitung_yatim() {
   else
     tetap=("${kandidat[@]}")
   fi
-  if [ "$sqld_ok" = "1" ] && [ "$termasuk_bukti" = "1" ]; then
+  if [ "$sqld_ok" = "1" ]; then
     local -A dipakai=()
     while read -r id; do [ -n "$id" ] && dipakai["$id"]=1; done < <(rujukan_sqld || true)
     local -a saring=()
     for baris in "${tetap[@]}"; do
       IFS=$'\t' read -r id kind ukuran <<<"$baris"
-      [ -n "${dipakai[$id]:-}" ] || saring+=("$baris")
+      [ -n "${dipakai[${id,,}]:-}" ] || saring+=("$baris")
     done
     tetap=("${saring[@]}")
+  else
+    # Tanpa sqld, jangan sentuh media chat/feedback/bukti yang rujukannya hidup di sqld.
+    local -a aman=()
+    for baris in "${tetap[@]}"; do
+      IFS=$'\t' read -r id kind ukuran <<<"$baris"
+      case "$kind" in
+        chat_pb|chat_global|chat_clan|feedback|bukti) ;;
+        *) aman+=("$baris") ;;
+      esac
+    done
+    tetap=("${aman[@]}")
   fi
   printf '%s\n' "${tetap[@]}"
 }
 
 statistik_luar() {
-  printf 'Media di layanan luar (URL Imgur/catbox)\n\n'
+  printf 'Media warisan di layanan luar (URL Imgur/catbox lama)\n\n'
   psql_a -F ' | ' -c "
     SELECT 'avatar (users.avatar_url)' AS bagian, count(*) AS jumlah
       FROM public.users WHERE avatar_url ILIKE '%imgur%' OR avatar_url ILIKE '%catbox%'
@@ -131,15 +173,10 @@ statistik_luar() {
     UNION ALL
     SELECT 'bukti lama (premium_requests.proof_url)', count(*)
       FROM public.premium_requests WHERE proof_url ILIKE '%imgur%' OR proof_url ILIKE '%catbox%'"
-  if rujukan_sqld >/dev/null 2>&1; then
-    printf '\n  Chat global (sqld): dihitung saat memindahkan media lewat ./media-pindah.sh.\n'
-  else
-    printf '\n  Chat global (sqld): tidak terbaca — cek container sqld bila perlu.\n'
-  fi
 }
 
 statistik() {
-  printf 'Media di database (public.media) — avatar, bukti, QRIS\n\n'
+  printf 'Media di server Kyora sendiri (public.media) — semua jenis\n\n'
   psql_a -F ' | ' -c "
     SELECT kind AS jenis, count(*) AS jumlah,
            pg_size_pretty(COALESCE(sum(ukuran),0)::bigint) AS ukuran
@@ -154,8 +191,8 @@ statistik() {
   rujukan_sqld >/dev/null 2>&1 && sqld_ok=1
   local jumlah
   jumlah="$(hitung_yatim 1 "$sqld_ok" | grep -c . || true)"
-  printf '\n  Yatim (tidak dirujuk): %s berkas\n' "$jumlah"
-  [ "$sqld_ok" = "1" ] || printf '  Catatan: sqld tidak terbaca; bukti premium tidak diperiksa sebagai rujukan.\n'
+  printf '\n  Yatim (tidak dirujuk, >30 menit): %s berkas\n' "$jumlah"
+  [ "$sqld_ok" = "1" ] || printf '  Catatan: sqld tidak terbaca; media chat & bukti dilewati agar aman.\n'
   printf '\n'
   statistik_luar
 }

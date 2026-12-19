@@ -250,8 +250,10 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       const name = validasiNamaClan(body.name);
       const tag = validasiTagClan(body.tag);
       const description = validasiDeskripsiClan(body.description ?? "");
-      const logo_url = validasiUrlMedia(body.logo_url ?? "", "URL logo");
-      const banner_url = validasiUrlMedia(body.banner_url ?? "", "URL banner");
+      const logoValid = validasiUrlMedia(body.logo_url ?? "", "URL logo");
+      const bannerValid = validasiUrlMedia(body.banner_url ?? "", "URL banner");
+      const logo_url = deps.normalisasiMediaUrl ? deps.normalisasiMediaUrl(logoValid) : logoValid;
+      const banner_url = deps.normalisasiMediaUrl ? deps.normalisasiMediaUrl(bannerValid) : bannerValid;
       const membership_type = body.membership_type !== undefined
         ? validasiTipeKeanggotaan(body.membership_type)
         : "public";
@@ -337,8 +339,14 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       const p_name = body.name !== undefined ? validasiNamaClan(body.name) : null;
       const p_tag = body.tag !== undefined ? validasiTagClan(body.tag) : null;
       const p_description = body.description !== undefined ? validasiDeskripsiClan(body.description) : null;
-      const p_logo_url = body.logo_url !== undefined ? validasiUrlMedia(body.logo_url, "URL logo") : null;
-      const p_banner_url = body.banner_url !== undefined ? validasiUrlMedia(body.banner_url, "URL banner") : null;
+      const logoValid = body.logo_url !== undefined ? validasiUrlMedia(body.logo_url, "URL logo") : null;
+      const bannerValid = body.banner_url !== undefined ? validasiUrlMedia(body.banner_url, "URL banner") : null;
+      const p_logo_url = logoValid !== null
+        ? (deps.normalisasiMediaUrl ? deps.normalisasiMediaUrl(logoValid) : logoValid)
+        : null;
+      const p_banner_url = bannerValid !== null
+        ? (deps.normalisasiMediaUrl ? deps.normalisasiMediaUrl(bannerValid) : bannerValid)
+        : null;
       const p_membership_type = body.membership_type !== undefined ? validasiTipeKeanggotaan(body.membership_type) : null;
       const p_max_members = body.max_members !== undefined ? validasiMaxMembers(body.max_members) : null;
       const p_min_level = body.min_level !== undefined ? validasiMinLevel(body.min_level) : null;
@@ -350,6 +358,13 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       ) {
         throw tidakValid("Tidak ada perubahan yang dikirim.");
       }
+
+      // Simpan URL logo/banner lama untuk dibersihkan di server bila pembaruan berhasil.
+      const lamaRows = (p_logo_url !== null || p_banner_url !== null)
+        ? await deps.rows(`clans?select=logo_url,banner_url&id=eq.${enc(clanId)}&limit=1`).catch(() => [])
+        : [];
+      const logoLama = String(lamaRows[0]?.logo_url ?? "");
+      const bannerLama = String(lamaRows[0]?.banner_url ?? "");
 
       if (p_min_level !== null) {
         cekRpcOk(
@@ -375,6 +390,14 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         }),
         "Gagal memperbarui clan.",
       );
+      if (deps.hapusMedia) {
+        const mediaDiganti: string[] = [];
+        if (p_logo_url !== null && logoLama && logoLama !== p_logo_url) mediaDiganti.push(logoLama);
+        if (p_banner_url !== null && bannerLama && bannerLama !== p_banner_url) mediaDiganti.push(bannerLama);
+        if (mediaDiganti.length) {
+          void deps.hapusMedia(mediaDiganti, ["clan", "lain"]);
+        }
+      }
       const [clans, counts] = await Promise.all([
         deps.rows(`clans?select=*&id=eq.${enc(clanId)}&limit=1`),
         hitungAnggotaMap(deps, [clanId]),
@@ -387,10 +410,26 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       const me = await deps.identify(req);
       wajibLogin(me);
       const clanId = wajibUuid(matchDisband[1], "ID clan");
+      const [lamaClan, lamaChat] = deps.hapusMedia
+        ? await Promise.all([
+          deps.rows(`clans?select=logo_url,banner_url&id=eq.${enc(clanId)}&limit=1`).catch(() => []),
+          deps.rows(`clan_chat_messages?select=body&clan_id=eq.${enc(clanId)}&limit=2000`).catch(() => []),
+        ])
+        : [[], []];
       const res = cekRpcOk(
         await deps.rpcJson("kyora_clan_disband", { p_actor: me.sub, p_clan_id: clanId }),
         "Gagal menghapus clan.",
       );
+      if (deps.hapusMedia) {
+        const mediaClan = [
+          String(lamaClan[0]?.logo_url ?? ""),
+          String(lamaClan[0]?.banner_url ?? ""),
+        ].filter(Boolean);
+        if (mediaClan.length) void deps.hapusMedia(mediaClan, ["clan", "lain"]);
+        // deno-lint-ignore no-explicit-any
+        const mediaChat = (lamaChat as any[]).map((r) => String(r?.body ?? "")).filter((b) => b.includes("/media/"));
+        if (mediaChat.length) void deps.hapusMedia(mediaChat, ["chat_clan", "lain"]);
+      }
       return deps.ok({ clan_id: clanId, status: String(res.status ?? "disbanded") });
     }
 

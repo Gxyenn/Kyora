@@ -84,19 +84,24 @@ export function validasiDeskripsiClan(raw: unknown): string {
   return s;
 }
 
+const MEDIA_INTERNAL_RE = /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{2,5})?$/i;
+
 export function validasiUrlMedia(raw: unknown, label = "URL media"): string {
   const s = String(raw ?? "").trim();
   if (!s) return "";
   if (s.length > 500) {
     throw tidakValid(`${label} maksimal 500 karakter.`);
   }
+  if (MEDIA_INTERNAL_RE.test(s)) return s;
   let url: URL;
   try {
     url = new URL(s);
   } catch {
     throw tidakValid(`${label} tidak valid.`);
   }
-  if (url.protocol !== "https:") {
+  const adalahMediaServer = /\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{2,5})?$/i
+    .test(url.pathname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && adalahMediaServer)) {
     throw tidakValid(`${label} harus menggunakan HTTPS.`);
   }
   return s;

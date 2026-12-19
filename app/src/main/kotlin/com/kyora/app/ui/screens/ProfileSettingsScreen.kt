@@ -288,6 +288,35 @@ fun ProfileSettingsScreen(
     // Foto yang baru dipilih dan sedang menunggu penyesuaian di layar atur foto (full screen).
     var uriAturFoto by remember { mutableStateOf<Uri?>(null) }
 
+    // Daftar URL media server yang diunggah di sesi edit ini namun belum disimpan ke profil.
+    // Bila pengguna mengganti lagi sebelum Simpan, membatalkan, atau keluar tanpa menyimpan,
+    // berkas draf yang tidak jadi dipakai otomatis langsung dihapus dari server.
+    val drafMedia = remember { mutableListOf<String>() }
+    fun buangDraf(url: String?) {
+        val id = ImageUpload.ekstrakMediaId(url) ?: return
+        val cocok = drafMedia.filter { ImageUpload.ekstrakMediaId(it) == id }
+        if (cocok.isNotEmpty()) {
+            drafMedia.removeAll(cocok)
+            ImageUpload.hapusDiLatar(repo.cloud, url)
+        }
+    }
+    fun gantiDraf(urlLama: String?, urlBaru: String) {
+        if (ImageUpload.ekstrakMediaId(urlLama) != ImageUpload.ekstrakMediaId(urlBaru)) {
+            buangDraf(urlLama)
+        }
+        if (ImageUpload.isMediaServer(urlBaru) && drafMedia.none { ImageUpload.ekstrakMediaId(it) == ImageUpload.ekstrakMediaId(urlBaru) }) {
+            drafMedia.add(urlBaru)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            if (drafMedia.isNotEmpty()) {
+                ImageUpload.hapusSemuaDiLatar(repo.cloud, drafMedia.toList())
+                drafMedia.clear()
+            }
+        }
+    }
+
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val gif = context.contentResolver.getType(uri).orEmpty().lowercase() == "image/gif" ||
@@ -312,8 +341,9 @@ fun ProfileSettingsScreen(
                 galat = false
                 progres = 0f
                 pesan = "Mengunggah GIF…"
-                ImageUpload.uploadMedia(context, uri, "gif") { progres = it }
+                ImageUpload.uploadMedia(context, uri, "gif", repo.cloud, kategori = "avatar") { progres = it }
                     .onSuccess { url ->
+                        gantiDraf(avatarDipilih, url)
                         avatarDipilih = url
                         pesan = "GIF dipilih. Tekan Simpan untuk menerapkannya."
                     }
@@ -366,8 +396,9 @@ fun ProfileSettingsScreen(
             galat = false
             progres = 0f
             pesan = if (jenis == "video") "Mengunggah video…" else "Mengunggah GIF…"
-            ImageUpload.uploadMedia(context, uri, jenis) { progres = it }
+            ImageUpload.uploadMedia(context, uri, jenis, repo.cloud, kategori = "background") { progres = it }
                 .onSuccess { url ->
+                    if (ImageUpload.isMediaServer(url)) drafMedia.add(url)
                     // Wajib atur ukuran/posisi dulu supaya GIF/MP4 tampil tepat di kartu.
                     aturBackgroundUrl = url
                     aturBackgroundType = jenis
@@ -383,7 +414,7 @@ fun ProfileSettingsScreen(
         }
     }
 
-    // Setelah ceklis di layar atur foto: unggah hasil potongan ke database Kyora (`POST /media`),
+    // Setelah ceklis di layar atur foto: unggah hasil potongan ke server Kyora (`POST /media`),
     // lalu jadikan pratinjau avatar.
     fun unggahHasilPotong(file: java.io.File) {
         scope.launch {
@@ -393,6 +424,7 @@ fun ProfileSettingsScreen(
             pesan = "Mengunggah foto…"
             ImageUpload.uploadMediaBerkas(file, "avatar", repo.cloud) { progres = it }
                 .onSuccess { url ->
+                    gantiDraf(avatarDipilih, url)
                     avatarDipilih = url
                     pesan = "Foto dipilih. Tekan Simpan untuk menerapkannya."
                 }
@@ -453,6 +485,15 @@ fun ProfileSettingsScreen(
             }
 
             val terbaru = repo.currentUser
+            // Media yang sudah resmi tersimpan dilepas dari daftar draf; draf sisa yang gagal/tak dipakai dihapus.
+            val idTersimpan = setOfNotNull(
+                ImageUpload.ekstrakMediaId(terbaru?.avatarUrl),
+                ImageUpload.ekstrakMediaId(terbaru?.backgroundUrl),
+            )
+            val sisaDraf = drafMedia.filter { ImageUpload.ekstrakMediaId(it) !in idTersimpan }
+            drafMedia.clear()
+            if (sisaDraf.isNotEmpty()) ImageUpload.hapusSemuaDiLatar(repo.cloud, sisaDraf)
+
             avatarTersimpan = terbaru?.avatarUrl
             avatarDipilih = avatarTersimpan
             namaTersimpan = terbaru?.displayName.orEmpty()
@@ -574,6 +615,7 @@ fun ProfileSettingsScreen(
             pesan = "Tidak ada foto bawaan untuk dikembalikan."
             return
         }
+        buangDraf(avatarDipilih)
         avatarDipilih = bawaan
         galat = false
         pesan = "Foto akan dikembalikan ke bawaan saat Simpan ditekan."
@@ -830,6 +872,7 @@ fun ProfileSettingsScreen(
                                     terpilih = avatarDipilih == ikon.url,
                                     aktif = !sibuk,
                                     onClick = {
+                                        buangDraf(avatarDipilih)
                                         avatarDipilih = ikon.url
                                         galat = false
                                         pesan = "Ikon dipilih. Tekan Simpan untuk menerapkannya."
@@ -1286,6 +1329,7 @@ fun ProfileSettingsScreen(
                     bahaya = true,
                 ) {
                     sheetBanner = false
+                    buangDraf(backgroundDipilih)
                     backgroundDipilih = ""
                     blurDipilih = false
                     tipeDipilih = "image"
@@ -1342,10 +1386,12 @@ fun ProfileSettingsScreen(
             geserXAwal = geserXDipilih,
             geserYAwal = geserYDipilih,
             onBatal = {
+                buangDraf(aturBackgroundUrl)
                 aturBackgroundUrl = ""
                 aturBackgroundType = "image"
             },
             onSelesai = { skala, sx, sy ->
+                gantiDraf(backgroundDipilih, aturBackgroundUrl)
                 backgroundDipilih = aturBackgroundUrl
                 tipeDipilih = aturBackgroundType
                 skalaDipilih = skala
@@ -1372,6 +1418,7 @@ fun ProfileSettingsScreen(
                     pesan = "Mengunggah background…"
                     ImageUpload.uploadMediaBerkas(file, "background", repo.cloud) { progres = it }
                         .onSuccess { url ->
+                            gantiDraf(backgroundDipilih, url)
                             backgroundDipilih = url
                             tipeDipilih = "image"
                             skalaDipilih = 1f

@@ -6,122 +6,101 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import java.io.File
-import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
- * Mengunggah gambar ke **layanan gambar publik** (Imgur, dengan catbox.moe sebagai cadangan),
- * lalu hanya URL publiknya yang dipakai.
+ * Pengunggah dan pengelola siklus media **100% di server Kyora sendiri** (`POST /media`).
  *
- * Pola ini yang paling hemat untuk Kyora:
+ * Tidak ada lagi unggahan ke Imgur atau catbox.moe: foto profil, GIF profil, background
+ * (gambar/GIF/MP4), lampiran chat (Global, PB/pribadi, Clan), stiker (PNG/GIF/MP4), logo/banner
+ * clan, foto masukan, ikon profil, dan bukti bayar semuanya disimpan langsung di server kita
+ * sendiri.
  *
- *  • **Kuota server Kyora tidak tersentuh.** Foto 3–5 MB dari kamera dikompres di ponsel
- *    (≤ 1024 px, ~150–300 KB) lalu langsung ke CDN — storage backend tidak ikut terisi,
- *    jadi tetap lega meski penggunanya banyak dan rajin kirim foto.
- *  • **Database hanya menyimpan URL.** Tidak ada berkas gambar, tidak pun base64, yang
- *    masuk ke tabel mana pun. Semua yang tersimpan di database hanyalah alamat gambar —
- *    misalnya `https://i.imgur.com/abc123.jpg` — sehingga tabel tetap ramping dan murah.
- *  • **Permanen.** Gambar Imgur tidak kedaluwarsa dan tidak terhapus setelah diunduh.
- *  • **Tanpa akun.** Cukup Client-ID publik (penanda aplikasi, bukan kredensial), sama seperti
- *    ribuan aplikasi lain yang mengunggah anonim.
- *
- * ## Dua layanan, bukan satu
- *
- * Kalau hanya satu layanan, semua unggahan mati bersama saat layanan itu sedang ada
- * masalah (kuota, masalah jaringan, atau gangguan layanan). Karena itu ada **dua**:
- *
- *  1. **Imgur** — dicoba lebih dulu. Permanen dan sudah terbukti bekerja.
- *  2. **catbox.moe** — dicoba kalau Imgur gagal. Tidak perlu kunci API, tapi berkas
- *     di sana bisa hilang setelah lama tidak diakses, jadi hanya dipakai sebagai cadangan.
- *
- * Urutannya tidak pernah berubah: Imgur dulu, catbox sebagai jaring pengaman. Dengan
- * begitu foto profil dan lampiran chat tetap punya tempat yang awet, dan tetap ada
- * cadangan kalau satu layanan sedang tidak bisa dipakai.
+ * Pembersihan pintar dilakukan dua arah:
+ *  • **Di server**: foto/background lama otomatis terhapus saat diganti berhasil; foto Chat Global
+ *    otomatis terhapus saat pesannya keluar dari jendela tampil (50 pesan terbaru) atau dihapus;
+ *    foto Chat PB tetap awet selama pesannya ada dan ikut terhapus saat pesan/percakapan dihapus.
+ *  • **Di aplikasi**: saat pengguna membuang lampiran, membatalkan edit, mengganti draf, atau
+ *    keluar dari layar sebelum menekan Kirim/Simpan, [hapusDiLatar] / [hapusSemuaDiLatar] langsung
+ *    meminta server menghapus berkas yang batal dipakai tersebut.
  */
 object ImageUpload {
 
-    /**
-     * Tujuan penyimpanan menurut **kebijakan media hibrida** Kyora:
-     *
-     *  • [Tujuan.DATABASE] — avatar, bukti transfer/TRX, dan gambar QRIS (lewat `POST /media`).
-     *  • [Tujuan.LUAR] — chat global, gift, background profil, stiker, serta apa pun yang tidak
-     *    terdaftar. Media ini diunggah ke Imgur dengan catbox.moe sebagai cadangan.
-     *
-     * Satu fungsi [tujuanMedia] menjadi sumber kebenaran di sisi aplikasi; backend punya
-     * `tujuanMedia` sendiri di `backend/server/index.ts` dengan aturan yang sama.
-     */
-    enum class Tujuan { DATABASE, LUAR }
+    /** Semua media disimpan langsung di server Kyora sendiri. */
+    enum class Tujuan { DATABASE }
 
-    /**
-     * Kebijakan media terpusat untuk APK.
-     *
-     * `avatar-gif` sengaja **tidak** termasuk DB: `POST /media` hanya menerima JPEG/PNG/WebP
-     * statis, sedangkan avatar GIF harus tetap bergerak. GIF avatar karena itu tetap ke Imgur
-     * (pengecualian yang didokumentasikan di README).
-     */
-    fun tujuanMedia(jenis: String): Tujuan = when (jenis.trim().lowercase()) {
-        "avatar", "bukti", "qris" -> Tujuan.DATABASE
-        else -> Tujuan.LUAR
-    }
+    /** Selalu [Tujuan.DATABASE] (server Kyora sendiri). */
+    fun tujuanMedia(@Suppress("UNUSED_PARAMETER") jenis: String): Tujuan = Tujuan.DATABASE
 
-    /**
-     * Client-ID publik (anonim) milik aplikasi ini. Ini **bukan** rahasia — Imgur anonim hanya
-     * memakainya sebagai penanda aplikasi, nilainya memang ikut terbaca di dalam APK.
-     */
-    private const val IMGUR_CLIENT_ID = "546c25a59c58ad7"
-    private const val IMGUR_UPLOAD = "https://api.imgur.com/3/image"
-    private const val IMGUR_UPLOAD_VIDEO = "https://api.imgur.com/3/upload"
+    /** Batas ukuran satu berkas di pemilih berkas. */
+    const val MAKS_BYTE: Long = 10L * 1024 * 1024
 
-    /**
-     * Layanan cadangan. Catbox tidak memakai kunci API — cukup kirim berkas sebagai
-     * `multipart/form-data` dengan `reqtype=fileupload`, dan balasannya adalah URL polos.
-     */
-    private const val CATBOX_UPLOAD = "https://catbox.moe/user/api.php"
-
-    /** Batas ukuran satu berkas. Diumumkan juga di antarmuka supaya pengguna tahu sebelum memilih. */
-    const val MAKS_BYTE: Long = 100L * 1024 * 1024
-
-    /** Background (termasuk GIF/MP4) wajib **di bawah 10 MB**. */
+    /** Background & GIF (termasuk MP4) wajib **di bawah 10 MB**. */
     const val MAKS_BACKGROUND_BYTE: Long = 10L * 1024 * 1024
 
     /** Jumlah gambar yang boleh dilampirkan sekaligus dalam satu pesan. */
     const val MAKS_GAMBAR = 3
 
-    /**
-     * Sisi terpanjang setelah diperkecil. 1280 px sudah lebih dari cukup untuk dilihat di layar
-     * ponsel, dan membuat berkasnya jauh lebih kecil — jadi hemat kuota bagi yang mengirim
-     * maupun yang menerima.
-     */
+    /** Sisi terpanjang setelah diperkecil untuk foto statis agar hemat kuota & penyimpanan. */
     const val MAKS_DIMENSI = 1024
 
-    /** Mutu JPEG hasil kompresi. 80 masih terlihat tajam, tetapi ukurannya jauh turun. */
+    /** Mutu JPEG hasil kompresi. */
     private const val KUALITAS_JPEG = 80
 
-    private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            // Berkas besar butuh waktu; sisi tulis dan baca dilonggarkan.
-            .writeTimeout(300, TimeUnit.SECONDS)
-            .readTimeout(300, TimeUnit.SECONDS)
-            .build()
+    /**
+     * Scope berumur proses aplikasi untuk permintaan pembersihan (`DELETE /media/<id>`).
+     *
+     * Sengaja tidak memakai `rememberCoroutineScope()` layar: saat pengguna keluar dari layar
+     * dengan lampiran batal kirim, scope layar langsung dibatalkan oleh Compose — memakai scope
+     * ini menjamin permintaan penghapusan tetap terkirim tuntas ke server.
+     */
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val REGEX_UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+    private val REGEX_MEDIA_URL = Regex(
+        "/media/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\\.[a-z0-9]{2,5})?$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Ekstrak UUID media dari URL `/media/<uuid>[.<ext>]` atau UUID polos; `null` bila bukan media server. */
+    fun ekstrakMediaId(urlAtauId: String?): String? {
+        val s = urlAtauId?.trim().orEmpty()
+        if (s.isEmpty()) return null
+        if (REGEX_UUID.matches(s)) return s.lowercase()
+        val bersih = s.substringBefore('?').substringBefore('#')
+        return REGEX_MEDIA_URL.find(bersih)?.groupValues?.getOrNull(1)?.lowercase()
+    }
+
+    /** Benar bila [url] adalah tautan media milik server Kyora sendiri (`/media/<uuid>`). */
+    fun isMediaServer(url: String?): Boolean = ekstrakMediaId(url) != null
+
+    /** Hapus satu media draf/batal di latar belakang tanpa memblokir UI (aman walau layar ditutup). */
+    fun hapusDiLatar(cloud: KyoraCloud, url: String?) {
+        val id = ekstrakMediaId(url) ?: return
+        cleanupScope.launch { runCatching { cloud.hapusMedia(id) } }
+    }
+
+    /** Hapus banyak media draf/batal sekaligus di latar belakang (satu panggilan `POST /media/hapus`). */
+    fun hapusSemuaDiLatar(cloud: KyoraCloud, urls: Collection<String>) {
+        val ids = urls.mapNotNull { ekstrakMediaId(it) }.distinct()
+        if (ids.isEmpty()) return
+        cleanupScope.launch { runCatching { cloud.hapusMediaBatch(ids) } }
     }
 
     /** Benar bila sebuah teks berbentuk URL gambar (dipakai untuk pesan lama sebelum ada penanda). */
     fun isImageUrl(text: String): Boolean {
         val t = text.trim().lowercase()
         if (!t.startsWith("http")) return false
-        return listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic")
-            .any { t.substringBefore('?').endsWith(it) }
+        val bersih = t.substringBefore('?')
+        if (listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic").any { bersih.endsWith(it) }) {
+            return true
+        }
+        return isMediaServer(t) && !bersih.endsWith(".mp4")
     }
 
     /** Ukuran berkas dari pemilih berkas, atau `-1` bila tidak diketahui. */
@@ -132,7 +111,6 @@ object ImageUpload {
                 if (fd.length >= 0) return fd.length
             }
         }
-        // Jalur cadangan untuk penyedia berkas yang tidak memberi panjang lewat descriptor.
         runCatching {
             resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
                 ?.use { c ->
@@ -164,30 +142,25 @@ object ImageUpload {
             mime.contains("png") -> "png"
             mime.contains("gif") -> "gif"
             mime.contains("webp") -> "webp"
+            mime.contains("mp4") -> "mp4"
             else -> "jpg"
         }
         return "kyora.$ext"
     }
 
     /**
-     * Perkecil dan kompres gambar sebelum dikirim.
-     *
-     * Ini yang membuat "kecilkan ukuran foto" bekerja: gambar 12 MP dari kamera turun ke sekitar
-     * 1024 px / ~150–300 KB. Dekode dilakukan bertahap (`inSampleSize`) supaya memori tidak
-     * melonjak untuk berkas besar.
+     * Perkecil dan kompres gambar statis sebelum dikirim (≤ 1024 px, JPEG mutu 80).
      */
     suspend fun compress(context: Context, uri: Uri): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
 
-            // 1) Baca ukuran asli tanpa memuat pikselnya.
             val ukuran = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, ukuran) }
             val lebar = ukuran.outWidth
             val tinggi = ukuran.outHeight
             if (lebar <= 0 || tinggi <= 0) error("Gambar tidak bisa dibaca")
 
-            // 2) Dekode dengan penskalaan daya dua, lalu perhalus ke ukuran akhir.
             var sampel = 1
             while (max(lebar, tinggi) / (sampel * 2) >= MAKS_DIMENSI) sampel *= 2
             val opsi = BitmapFactory.Options().apply {
@@ -221,119 +194,14 @@ object ImageUpload {
         }
     }
 
-    /**
-     * Unggah gambar (setelah diperkecil) ke Imgur dan kembalikan URL publiknya.
-     *
-     * Jalur ini dipakai lampiran **chat global**, **stiker**, **gift**, **background**, dan foto
-     * masukan — semuanya bertujuan layanan luar. Foto profil dan bukti bayar Premium memakai
-     * database lewat [uploadFotoProfil], [uploadMediaBerkas], dan [uploadBukti].
-     */
-    /**
-     * Unggah background **apa adanya** — dipakai untuk GIF dan MP4 supaya animasinya tidak
-     * berubah menjadi gambar diam. Batasnya di bawah 10 MB; gambar statis tetap lewat
-     * pemotongan & kompresi terpisah.
-     *
-     * `jenis`: `"gif"`, `"video"`, atau `"image"`.
-     */
-    suspend fun uploadMedia(
-        context: Context,
-        uri: Uri,
-        jenis: String,
-        onProgress: (Float) -> Unit = {},
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            onProgress(0.05f)
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("Berkas tidak bisa dibaca")
-            if (bytes.size.toLong() >= MAKS_BACKGROUND_BYTE) {
-                error("Ukuran background harus di bawah 10 MB")
-            }
-
-            val mime = when (jenis) {
-                "gif" -> "image/gif"
-                "video" -> context.contentResolver.getType(uri)?.takeIf { it.startsWith("video/") }
-                    ?: "video/mp4"
-                else -> context.contentResolver.getType(uri) ?: "image/jpeg"
-            }
-            val ext = when (jenis) {
-                "gif" -> "gif"
-                "video" -> "mp4"
-                else -> "jpg"
-            }
-            val body = bytes.toRequestBody(mime.toMediaType())
-            onProgress(0.5f)
-            unggahDenganCadangan(body, "kyora_bg_${System.currentTimeMillis()}.$ext", onProgress)
-        }
-    }
-
-    /**
-     * Unggah **berkas jadi** (mis. hasil potongan layar atur foto). Isinya sudah JPEG
-     * siap kirim, jadi tidak lewat [compress] lagi.
-     */
-    suspend fun uploadFile(
-        file: File,
-        onProgress: (Float) -> Unit = {},
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            onProgress(0.15f)
-            val body = file.asRequestBody("image/jpeg".toMediaType())
-            onProgress(0.45f)
-            val link = unggahDenganCadangan(body, file.name, onProgress)
-            onProgress(1f)
-            link
-        }
-    }
-
-    /** Unggah stiker jadi (PNG, supaya bagian transparannya tetap transparan). */
-    suspend fun uploadStiker(png: ByteArray): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            unggahDenganCadangan(
-                png.toRequestBody("image/png".toMediaType()),
-                "kyora_stiker_${System.currentTimeMillis()}.png",
-                onProgress = {},
-            )
-        }
-    }
-
-    /**
-     * Unggah stiker bergerak (GIF atau MP4 bersuara): Imgur dulu, catbox bila gagal.
-     */
-    suspend fun uploadStikerBergerak(context: Context, uri: Uri, video: Boolean): Result<String> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { masuk ->
-                    val keluar = java.io.ByteArrayOutputStream()
-                    val penampung = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = masuk.read(penampung)
-                        if (n < 0) break
-                        keluar.write(penampung, 0, n)
-                        if (keluar.size() > 8 * 1024 * 1024) error("Ukuran stiker maksimal 8 MB")
-                    }
-                    keluar.toByteArray()
-                } ?: error("Berkas tidak bisa dibaca")
-                val nama = "kyora_stiker_${System.currentTimeMillis()}"
-                if (video) {
-                    unggahDenganCadangan(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4", onProgress = {}, video = true)
-                } else {
-                    unggahDenganCadangan(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif", onProgress = {})
-                }
-            }
-        }
-
-    /* ------------------------------------------------- media di database Kyora ---- */
-
-    /**
-     * Batas ukuran media DB — harus sama dengan `MEDIA_BATAS_BYTE` di backend.
-     * Background tidak lagi lewat sini: batas 10 MB lamanya tetap berlaku di jalur luar.
-     */
+    /** Batas ukuran media server — selaras dengan `MEDIA_BATAS_BYTE` di backend. */
     fun batasMedia(jenis: String): Long = when (jenis.trim().lowercase()) {
-        "avatar" -> 2L * 1024 * 1024
-        "bukti", "qris" -> 4L * 1024 * 1024
+        "bukti", "qris", "ikon" -> 4L * 1024 * 1024
+        "stiker" -> 8L * 1024 * 1024
         else -> 10L * 1024 * 1024
     }
 
-    /** Jenis gambar menurut magic bytes (bukan ekstensi/nama berkas). */
+    /** Jenis media menurut magic bytes (JPEG, PNG, WebP, GIF, MP4). */
     private fun mimeDariMagic(b: ByteArray): String? {
         if (b.size >= 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte()) {
             return "image/jpeg"
@@ -350,10 +218,35 @@ object ImageUpload {
         ) {
             return "image/webp"
         }
+        if (b.size >= 6 && b[0] == 0x47.toByte() && b[1] == 0x49.toByte() && b[2] == 0x46.toByte() &&
+            b[3] == 0x38.toByte() && (b[4] == 0x37.toByte() || b[4] == 0x39.toByte()) && b[5] == 0x61.toByte()
+        ) {
+            return "image/gif"
+        }
+        if (b.size >= 12 && b[4] == 0x66.toByte() && b[5] == 0x74.toByte() &&
+            b[6] == 0x79.toByte() && b[7] == 0x70.toByte()
+        ) {
+            return "video/mp4"
+        }
         return null
     }
 
-    /** Kecilkan gambar sampai muat di [batas] byte, hasilnya JPEG. */
+    /** Baca isi berkas dari `Uri` dengan batas maksimum aman agar memori tidak meluap. */
+    private fun bacaBytes(context: Context, uri: Uri, maksByte: Long, pesanBatas: String): ByteArray {
+        return context.contentResolver.openInputStream(uri)?.use { masuk ->
+            val keluar = java.io.ByteArrayOutputStream()
+            val penampung = ByteArray(64 * 1024)
+            while (true) {
+                val n = masuk.read(penampung)
+                if (n < 0) break
+                keluar.write(penampung, 0, n)
+                if (keluar.size().toLong() > maksByte) error(pesanBatas)
+            }
+            keluar.toByteArray()
+        } ?: error("Berkas tidak bisa dibaca")
+    }
+
+    /** Kecilkan gambar statis sampai muat di [batas] byte, hasilnya JPEG. */
     private fun jpegMuat(b: ByteArray, batas: Long): ByteArray {
         val asli = BitmapFactory.decodeByteArray(b, 0, b.size) ?: error("Gambar tidak bisa dibaca")
         var kerja = asli
@@ -387,19 +280,111 @@ object ImageUpload {
         }
     }
 
-    /** Pastikan biner memakai MIME yang didukung dan muat di kuota jenisnya. */
+    /** Pastikan biner memakai MIME yang didukung dan muat di batas jenisnya. */
     private fun siapkanMedia(bytes: ByteArray, jenis: String): Pair<ByteArray, String> {
-        val mime = mimeDariMagic(bytes) ?: error("Berkas bukan gambar JPEG/PNG/WebP")
+        val mime = mimeDariMagic(bytes) ?: error("Berkas bukan gambar JPEG/PNG/WebP/GIF atau video MP4 yang sah")
         val batas = batasMedia(jenis)
-        return if (bytes.size.toLong() <= batas) bytes to mime else jpegMuat(bytes, batas) to "image/jpeg"
+        if (bytes.size.toLong() <= batas) return bytes to mime
+        if (mime == "image/gif" || mime == "video/mp4") {
+            val mb = (batas / (1024 * 1024)).coerceAtLeast(1)
+            error("Ukuran berkas melebihi batas $mb MB")
+        }
+        return jpegMuat(bytes, batas) to "image/jpeg"
     }
 
     /**
-     * Unggah **foto profil** ke database Kyora (`POST /media`, jenis `avatar`).
+     * Unggah media **apa adanya** (GIF, MP4, atau gambar) ke server Kyora sendiri (`POST /media`).
      *
-     * Foto diperkecil & dikompres dulu (≤ 1024 px, JPEG) sehingga jauh di bawah batas 2 MiB.
-     * Yang dikembalikan adalah URL internal `/media/<id>` — bukan lagi tautan Imgur/catbox.
+     * `jenis`: `"gif"`, `"video"`, atau `"image"`.
+     * `kategori`: `X-Jenis` untuk kebijakan siklus hidup server (mis. `"background"`, `"avatar"`, `"clan"`).
      */
+    suspend fun uploadMedia(
+        context: Context,
+        uri: Uri,
+        jenis: String,
+        cloud: KyoraCloud,
+        kategori: String = "background",
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.05f)
+            val batas = batasMedia(kategori)
+            val mb = (batas / (1024 * 1024)).coerceAtLeast(1)
+            if (jenis == "image") {
+                // Gambar statis (mis. logo/banner clan): kompres agar ringan & tajam, kecuali GIF.
+                val tipe = context.contentResolver.getType(uri).orEmpty().lowercase()
+                val nama = displayName(context, uri).lowercase()
+                if (tipe == "image/gif" || nama.endsWith(".gif")) {
+                    val mentah = bacaBytes(context, uri, batas, "Ukuran berkas harus di bawah $mb MB")
+                    val (siap, mime) = siapkanMedia(mentah, kategori)
+                    onProgress(0.55f)
+                    val tautan = cloud.uploadMedia(siap, mime, kategori)
+                    onProgress(1f)
+                    return@runCatching tautan
+                }
+                val bytes = compress(context, uri).getOrThrow()
+                val (siap, mime) = siapkanMedia(bytes, kategori)
+                onProgress(0.55f)
+                val tautan = cloud.uploadMedia(siap, mime, kategori)
+                onProgress(1f)
+                return@runCatching tautan
+            }
+            val mentah = bacaBytes(context, uri, batas, "Ukuran berkas harus di bawah $mb MB")
+            val (siap, mime) = siapkanMedia(mentah, kategori)
+            onProgress(0.55f)
+            val tautan = cloud.uploadMedia(siap, mime, kategori)
+            onProgress(1f)
+            tautan
+        }
+    }
+
+    /**
+     * Unggah **berkas media jadi** (hasil potong layar atur foto/background) langsung ke server Kyora.
+     */
+    suspend fun uploadMediaBerkas(
+        file: File,
+        jenis: String,
+        cloud: KyoraCloud,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.1f)
+            val (bytes, mime) = siapkanMedia(file.readBytes(), jenis)
+            onProgress(0.55f)
+            val tautan = cloud.uploadMedia(bytes, mime, jenis)
+            onProgress(1f)
+            tautan
+        }
+    }
+
+    /** Unggah stiker jadi (PNG transparan) langsung ke server Kyora (`X-Jenis: stiker`). */
+    suspend fun uploadStiker(png: ByteArray, cloud: KyoraCloud): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (siap, mime) = siapkanMedia(png, "stiker")
+            cloud.uploadMedia(siap, mime, "stiker")
+        }
+    }
+
+    /** Unggah stiker bergerak (GIF atau MP4, maks 8 MB) langsung ke server Kyora (`X-Jenis: stiker`). */
+    suspend fun uploadStikerBergerak(
+        context: Context,
+        uri: Uri,
+        video: Boolean,
+        cloud: KyoraCloud,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val batas = batasMedia("stiker")
+            val bytes = bacaBytes(context, uri, batas, "Ukuran stiker maksimal 8 MB")
+            val mime = mimeDariMagic(bytes) ?: error(
+                if (video) "Berkas bukan video MP4 yang sah" else "Berkas bukan GIF yang sah",
+            )
+            if (video && mime != "video/mp4") error("Format video stiker harus MP4")
+            if (!video && mime != "image/gif") error("Format stiker bergerak harus GIF")
+            cloud.uploadMedia(bytes, mime, "stiker")
+        }
+    }
+
+    /** Unggah **foto profil** ke server Kyora (`POST /media`, jenis `avatar`). */
     suspend fun uploadFotoProfil(
         context: Context,
         uri: Uri,
@@ -417,7 +402,7 @@ object ImageUpload {
     }
 
     /**
-     * Unggah **bukti bayar Premium** ke database (`POST /media`, jenis `bukti`, batas 4 MiB).
+     * Unggah **bukti bayar Premium** ke server Kyora (`POST /media`, jenis `bukti`, batas 4 MiB).
      * Tangkapan layar PNG dibiarkan apa adanya bila sudah muat supaya teksnya tetap tajam.
      */
     suspend fun uploadBukti(
@@ -428,8 +413,7 @@ object ImageUpload {
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             onProgress(0.05f)
-            val mentah = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("Berkas tidak bisa dibaca")
+            val mentah = bacaBytes(context, uri, 20L * 1024 * 1024, "Berkas terlalu besar")
             val (bytes, mime) = siapkanMedia(mentah, "bukti")
             onProgress(0.5f)
             val tautan = cloud.uploadMedia(bytes, mime, "bukti")
@@ -439,158 +423,37 @@ object ImageUpload {
     }
 
     /**
-     * Unggah **berkas media jadi** (hasil potong layar atur foto/background).
+     * Unggah gambar (atau GIF animasi) ke server Kyora untuk chat, masukan, atau ikon profil.
      *
-     * Tujuan dipilih otomatis lewat [tujuanMedia]:
-     *  • `avatar` → database (`POST /media`, batas 2 MiB, diperkecil bila perlu).
-     *  • `background` dan jenis lain → layanan luar (Imgur → catbox), memakai batas lama 10 MB.
-     *
-     * Pemanggil tidak perlu tahu bedanya; hasilnya tetap URL yang bisa langsung disimpan.
+     *  • GIF diunggah apa adanya (maks batas jenis) supaya animasinya tidak berubah jadi gambar diam.
+     *  • Foto statis diperkecil dulu (≤ 1024 px, JPEG) supaya cepat dan hemat ruang server.
      */
-    suspend fun uploadMediaBerkas(
-        file: File,
-        jenis: String,
-        cloud: KyoraCloud,
-        onProgress: (Float) -> Unit = {},
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (tujuanMedia(jenis) == Tujuan.LUAR) {
-                // Hasil potong selalu JPEG siap kirim — tidak perlu kompresi ulang.
-                onProgress(0.1f)
-                return@runCatching uploadFile(file, onProgress).getOrThrow()
-            }
-            onProgress(0.1f)
-            val (bytes, mime) = siapkanMedia(file.readBytes(), jenis)
-            onProgress(0.5f)
-            val tautan = cloud.uploadMedia(bytes, mime, jenis)
-            onProgress(1f)
-            tautan
-        }
-    }
-
     suspend fun upload(
         context: Context,
         uri: Uri,
         cloud: KyoraCloud,
+        jenis: String = "lain",
         onProgress: (Float) -> Unit = {},
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            onProgress(0.02f)
+            onProgress(0.05f)
+            val tipe = context.contentResolver.getType(uri).orEmpty().lowercase()
+            val nama = displayName(context, uri).lowercase()
+            if (tipe == "image/gif" || nama.endsWith(".gif")) {
+                val batas = batasMedia(jenis)
+                val mb = (batas / (1024 * 1024)).coerceAtLeast(1)
+                val mentah = bacaBytes(context, uri, batas, "Ukuran GIF maksimal $mb MB")
+                val (siap, mime) = siapkanMedia(mentah, jenis)
+                onProgress(0.55f)
+                val tautan = cloud.uploadMedia(siap, mime, jenis)
+                onProgress(1f)
+                return@runCatching tautan
+            }
             val bytes = compress(context, uri).getOrThrow()
-            onProgress(0.4f)
-
-            val nama = displayName(context, uri).substringBeforeLast('.') + ".jpg"
-            val body = bytes.toRequestBody("image/jpeg".toMediaType())
-
-            onProgress(0.6f)
-            val tautan = unggahDenganCadangan(body, nama, onProgress)
+            val (siap, mime) = siapkanMedia(bytes, jenis)
+            onProgress(0.55f)
+            val tautan = cloud.uploadMedia(siap, mime, jenis)
             onProgress(1f)
-            tautan
-        }
-    }
-
-    /**
-     * Unggah ke layanan gambar, dengan cadangan otomatis.
-     *
-     * Urutan: **Imgur dulu** (permanen), lalu **catbox.moe** kalau Imgur gagal.
-     *
-     * Kenapa bukan sebaliknya? Karena berkas catbox tanpa `userhash` bisa dihapus setelah
-     * lama tidak diakses — dan foto profil yang hilang setelah berbulan-bulan jauh lebih
-     * mengganggu daripada foto yang gagal diunggah sekali. Catbox tetap berguna sebagai
-     * jaring pengaman saat Imgur sedang bermasalah, tapi bukan tempat utama.
-     *
-     * Kalau **semua** layanan gagal, galat yang dilempar menyebut alasan kegagalan
-     *Imgur (lebih informatif) beserta catatan bahwa cadangan juga gagal.
-     */
-    private suspend fun unggahDenganCadangan(
-        body: RequestBody,
-        namaBerkas: String,
-        onProgress: (Float) -> Unit,
-        video: Boolean = false,
-    ): String {
-        val hasilImgur = runCatching { unggahKeImgur(body, namaBerkas, video) }
-        if (hasilImgur.isSuccess) return hasilImgur.getOrThrow()
-
-        val galatImgur = hasilImgur.exceptionOrNull()
-
-        // Sedang berpindah ke layanan cadangan — beri tahu agar progres tidak terasa macet.
-        onProgress(0.55f)
-
-        val hasilCatbox = runCatching { unggahKeCatbox(body, namaBerkas) }
-        if (hasilCatbox.isSuccess) return hasilCatbox.getOrThrow()
-
-        val galatCatbox = hasilCatbox.exceptionOrNull()
-        error(
-            "Gagal mengunggah gambar. " +
-                "Imgur: ${galatImgur?.message ?: "tidak diketahui"}. " +
-                "Cadangan catbox: ${galatCatbox?.message ?: "tidak diketahui"}."
-        )
-    }
-
-    /** Unggah ke Imgur (anonim). Balasannya JSON; tautannya ada di `data.link`. */
-    private suspend fun unggahKeImgur(body: RequestBody, namaBerkas: String, video: Boolean = false): String {
-        val badan = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart(if (video) "video" else "image", namaBerkas, body)
-            .apply { if (video) addFormDataPart("disable_audio", "0") }
-            .build()
-        val permintaan = Request.Builder()
-            .url(if (video) IMGUR_UPLOAD_VIDEO else IMGUR_UPLOAD)
-            .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
-            .post(badan)
-            .build()
-        val respons = client.newCall(permintaan).execute()
-        return respons.use {
-            val teks = it.body?.string().orEmpty()
-            if (!it.isSuccessful) {
-                // Imgur menjelaskan penolakannya di `data.error` — teruskan supaya pengguna
-                // tahu sebabnya, bukan sekadar "gagal".
-                val pesan = runCatching {
-                    JSONObject(teks).optJSONObject("data")?.optString("error")
-                }.getOrNull()
-                error(pesan?.takeIf { p -> p.isNotBlank() } ?: "Imgur menolak unggahan (${it.code})")
-            }
-            val data = JSONObject(teks).optJSONObject("data")
-            // Video yang masih diproses bisa belum punya tautan lengkap; susun dari id-nya.
-            val id = data?.optString("id").orEmpty()
-            val tautan = if (video && id.isNotBlank()) {
-                "https://i.imgur.com/$id.mp4"
-            } else {
-                data?.optString("link").orEmpty()
-            }
-            if (tautan.isBlank()) error("Imgur tidak mengembalikan tautan gambar")
-            tautan
-        }
-    }
-
-    /**
-     * Unggah ke catbox.moe (tanpa kunci API).
-     *
-     * Yang berbeda dari Imgur: catbox tidak pakai header Client-ID, dan balasannya
-     * **URL polos** — bukan JSON. Jadi responsnya dibaca apa adanya, lalu dicek apakah
-     * memang berbentuk alamat gambar.
-     */
-    private suspend fun unggahKeCatbox(body: RequestBody, namaBerkas: String): String {
-        val badan = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("reqtype", "fileupload")
-            .addFormDataPart("fileToUpload", namaBerkas, body)
-            .build()
-        val permintaan = Request.Builder()
-            .url(CATBOX_UPLOAD)
-            .post(badan)
-            .build()
-        val respons = client.newCall(permintaan).execute()
-        return respons.use {
-            val teks = it.body?.string().orEmpty().trim()
-            if (!it.isSuccessful) {
-                error("Catbox menolak unggahan (${it.code})")
-            }
-            // Catbox mengembalikan URL polos; kalau isinya pesan galat, itu tetap galat.
-            val tautan = teks.takeIf { t -> t.startsWith("http") } ?: ""
-            if (tautan.isBlank()) {
-                error("Catbox tidak mengembalikan tautan gambar${if (teks.isNotBlank()) ": $teks" else ""}")
-            }
             tautan
         }
     }

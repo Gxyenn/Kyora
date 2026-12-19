@@ -178,7 +178,7 @@ internal fun ClanChatTab(
     val panelStiker = com.kyora.app.ui.components.rememberPanelStiker()
     val lampiran = remember { mutableStateListOf<com.kyora.app.ui.components.Lampiran>() }
     var galat by remember { mutableStateOf<String?>(null) }
-    com.kyora.app.ui.components.UnggahOtomatis(lampiran, KyoraApplication.repo.cloud)
+    com.kyora.app.ui.components.UnggahOtomatis(lampiran, KyoraApplication.repo.cloud, jenis = "chat_clan")
     val semuaTerunggah = lampiran.all { it.url != null }
     // Pemilih foto: maksimal 2 per pesan, ukuran dicek sebelum diunggah.
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -316,7 +316,7 @@ internal fun ClanChatTab(
                                     balas = null
                                     edit = m
                                     panelStiker.tutup()
-                                    lampiran.clear()
+                                    com.kyora.app.ui.components.bersihkanLampiran(lampiran, KyoraApplication.repo.cloud)
                                     draft = m.caption
                                 })
                             } else null,
@@ -408,9 +408,9 @@ internal fun ClanChatTab(
                         lampiran.forEach { item ->
                             com.kyora.app.ui.components.LampiranPreview(
                                 item = item,
-                                onRemove = { lampiran.remove(item) },
+                                onRemove = { com.kyora.app.ui.components.hapusLampiran(lampiran, item, KyoraApplication.repo.cloud) },
                                 onUlang = { com.kyora.app.ui.components.ulangiUnggah(lampiran, item) },
-                                onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
+                                onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it, KyoraApplication.repo.cloud) },
                             )
                         }
                     }
@@ -512,8 +512,10 @@ internal fun ClanSettingsTab(
         val keBanner = unggahBanner
         scope.launch {
             mengunggah = true
-            ImageUpload.uploadMedia(ctx, uri, "image")
+            var urlTerunggah: String? = null
+            ImageUpload.uploadMedia(ctx, uri, "image", KyoraApplication.repo.cloud, kategori = "clan")
                 .mapCatching { url ->
+                    urlTerunggah = url
                     api.updateClan(clan.id, logoUrl = if (keBanner) null else url, bannerUrl = if (keBanner) url else null)
                         .getOrThrow()
                 }
@@ -521,7 +523,10 @@ internal fun ClanSettingsTab(
                     Toast.makeText(ctx, if (keBanner) "Banner clan diperbarui" else "Logo clan diperbarui", Toast.LENGTH_SHORT).show()
                     onUpdated()
                 }
-                .onFailure { Toast.makeText(ctx, it.message ?: "Unggahan gagal", Toast.LENGTH_LONG).show() }
+                .onFailure {
+                    if (urlTerunggah != null) ImageUpload.hapusDiLatar(KyoraApplication.repo.cloud, urlTerunggah)
+                    Toast.makeText(ctx, it.message ?: "Unggahan gagal", Toast.LENGTH_LONG).show()
+                }
             mengunggah = false
         }
     }

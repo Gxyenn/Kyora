@@ -413,7 +413,7 @@ private fun StikerEditor(uri: Uri, onTutup: () -> Unit, onJadi: (String) -> Unit
                         val keluaran = ByteArrayOutputStream()
                         hasil.compress(Bitmap.CompressFormat.PNG, 100, keluaran)
                         scope.launch {
-                            ImageUpload.uploadStiker(keluaran.toByteArray())
+                            ImageUpload.uploadStiker(keluaran.toByteArray(), com.kyora.app.KyoraApplication.repo.cloud)
                                 .onSuccess(onJadi)
                                 .onFailure {
                                     galat = it.message
@@ -471,7 +471,7 @@ private fun StikerBergerakDialog(uri: Uri, onTutup: () -> Unit, onJadi: (String)
                         menyimpan = true
                         galat = null
                         scope.launch {
-                            ImageUpload.uploadStikerBergerak(context, uri, video)
+                            ImageUpload.uploadStikerBergerak(context, uri, video, com.kyora.app.KyoraApplication.repo.cloud)
                                 .onSuccess(onJadi)
                                 .onFailure {
                                     galat = it.message

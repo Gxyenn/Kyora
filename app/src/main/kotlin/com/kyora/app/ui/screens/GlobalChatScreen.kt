@@ -234,7 +234,7 @@ fun GlobalChatScreen(
     // Cocokkan lewat id asli, atau lewat slug selama id asli belum diketahui.
     val room = rooms.firstOrNull { it.id == roomId } ?: rooms.firstOrNull { it.slug == roomId }
     val adaLampiran = lampiran.isNotEmpty()
-    UnggahOtomatis(lampiran, repo.cloud)
+    UnggahOtomatis(lampiran, repo.cloud, jenis = "chat_global")
     val semuaTerunggah = lampiran.all { it.url != null }
     val bisaKirim = if (edit != null) !mengirim && draft.isNotBlank()
     else !mengirim && cooldown <= 0 && semuaTerunggah && (draft.isNotBlank() || adaLampiran)
@@ -572,7 +572,7 @@ fun GlobalChatScreen(
                                     if (edit != null) draft = ""
                                     edit = null
                                     panelStiker.tutup()
-                                    lampiran.clear()
+                                    com.kyora.app.ui.components.bersihkanLampiran(lampiran, repo.cloud)
                                     cooldown = 0
                                 }
                             }
@@ -627,7 +627,7 @@ fun GlobalChatScreen(
                                     edit = null
                                     draft = ""
                                     panelStiker.tutup()
-                                    lampiran.clear()
+                                    com.kyora.app.ui.components.bersihkanLampiran(lampiran, repo.cloud)
                                 }
                             }
                             .padding(horizontal = if (dimens.kompak) 6.dp else 10.dp, vertical = 8.dp),
@@ -924,9 +924,9 @@ fun GlobalChatScreen(
                     lampiran.forEach { item ->
                         LampiranPreview(
                             item = item,
-                            onRemove = { lampiran.remove(item) },
+                            onRemove = { com.kyora.app.ui.components.hapusLampiran(lampiran, item, repo.cloud) },
                             onUlang = { ulangiUnggah(lampiran, item) },
-                            onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
+                            onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it, repo.cloud) },
                         )
                     }
                 }

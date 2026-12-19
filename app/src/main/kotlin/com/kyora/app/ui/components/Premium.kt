@@ -1100,9 +1100,10 @@ fun PremiumScreen(onBack: () -> Unit) {
             buktiLoading = false
             return
         }
+        val urlBukti = unggah.getOrThrow()
         repo.cloud.kirimBuktiPremium(
             packageId = pkg.id,
-            proofUrl = unggah.getOrThrow(),
+            proofUrl = urlBukti,
             checkoutId = checkout?.checkoutId.orEmpty(),
             note = buktiCatatan.trim(),
         ).onSuccess {
@@ -1114,6 +1115,7 @@ fun PremiumScreen(onBack: () -> Unit) {
             Toast.makeText(context, "Bukti terkirim. Menunggu verifikasi Developer Utama.", Toast.LENGTH_LONG).show()
             muatInfo()
         }.onFailure {
+            ImageUpload.hapusDiLatar(repo.cloud, urlBukti)
             buktiError = it.message ?: "Gagal mengirim bukti bayar"
         }
         buktiLoading = false

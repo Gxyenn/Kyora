@@ -259,22 +259,33 @@ class KyoraCloud {
     }
 
     /**
-     * Unggah media ke **database Kyora sendiri** (`POST /media`) dan kembalikan URL-nya.
+     * Klien khusus unggahan media (termasuk GIF/MP4 hingga 10 MB) dengan batas waktu kirim/baca
+     * yang lebih longgar dibanding panggilan JSON biasa.
+     */
+    private val mediaClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(180, TimeUnit.SECONDS)
+            .readTimeout(180, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    /**
+     * Unggah media ke **server Kyora sendiri** (`POST /media`) dan kembalikan URL-nya.
      *
      * Kontrak backend: badan biner mentah, `Content-Type` salah satu dari
-     * `image/jpeg|image/png|image/webp`, dan header `X-Jenis: avatar|bukti|qris`.
-     * Batas ukuran: avatar 2 MiB, bukti & qris 4 MiB. Jenis lain ditolak backend dan harus
-     * memakai jalur layanan luar ([ImageUpload.uploadMedia] / [ImageUpload.upload]).
+     * `image/jpeg|image/png|image/webp|image/gif|video/mp4`, dan header `X-Jenis`
+     * (`avatar|background|bukti|qris|chat_global|chat_pb|chat_clan|stiker|clan|feedback|ikon|lain`).
      *
-     * Berbeda dari [uploadGambar] (jalur base64 warisan), permintaan ini tidak memakai JSON.
-     * Identitas tetap dikirim dengan header yang sama supaya backend mengenali pemiliknya.
      * Bila sesi kedaluwarsa, sesi disegarkan sekali lalu unggahan diulang — sama seperti [call].
      */
-    suspend fun uploadMedia(bytes: ByteArray, mime: String, jenis: String): String {
+    suspend fun uploadMedia(bytes: ByteArray, mime: String, jenis: String): String = withContext(Dispatchers.IO) {
         check(configured) { "Backend belum dikonfigurasi" }
         var sudahDicobaUlang = false
+        var tokenPaksa: String? = null
         while (true) {
-            val idToken = runCatching { idTokenProvider?.invoke(false) }.getOrNull()
+            val idToken = tokenPaksa ?: runCatching { idTokenProvider?.invoke(false) }.getOrNull()
             val builder = Request.Builder()
                 .url(url("/media"))
                 .header("Accept", "application/json")
@@ -294,22 +305,22 @@ class KyoraCloud {
                 .post(bytes.toRequestBody(mime.toMediaType()))
 
             val panggilan = try {
-                client.newCall(builder.build()).execute()
+                mediaClient.newCall(builder.build()).execute()
             } catch (e: java.io.IOException) {
                 throw ApiException(pesanKoneksiRamah(e))
             }
-            panggilan.use { res ->
+            val hasilUrl = panggilan.use { res ->
                 val text = res.body?.string().orEmpty()
                 val obj = runCatching { JSONObject(text) }.getOrNull()
                 if (!res.isSuccessful) {
                     val msg = obj?.optString("error").orEmpty()
-                    if (res.code == 401 && !sudahDicobaUlang) {
+                    if (res.code == 401 && !sudahDicobaUlang && !msg.contains("Token tidak valid", ignoreCase = true)) {
                         sudahDicobaUlang = true
                         val baru = runCatching { sessionRefresher?.invoke() }.getOrNull()
                         if (baru.isNullOrBlank()) {
-                            runCatching { idTokenProvider?.invoke(true) }
+                            tokenPaksa = runCatching { idTokenProvider?.invoke(true) }.getOrNull()
                         }
-                        return uploadMedia(bytes, mime, jenis)
+                        return@use null
                     }
                     throw ApiException(
                         bersihkanPesanTeknis(msg).ifBlank { "Unggahan media ditolak (HTTP ${res.code})" },
@@ -319,9 +330,40 @@ class KyoraCloud {
                 onSessionValid?.invoke()
                 val tautan = hasil.optString("url")
                 if (tautan.isBlank()) throw ApiException("Backend tidak mengembalikan tautan media")
-                return tautan
+                tautan
             }
+            if (hasilUrl != null) return@withContext hasilUrl
         }
+        @Suppress("UNREACHABLE_CODE")
+        throw ApiException("Unggahan media gagal")
+    }
+
+    /**
+     * Hapus satu media milik sendiri di server (`DELETE /media/<id>`).
+     *
+     * Aman dipanggil untuk URL apa pun: tautan yang bukan milik server sendiri (mis. Google atau
+     * tautan lama) langsung diabaikan. Server juga tetap menolak penghapusan bila media ternyata
+     * masih dirujuk pesan/profil aktif.
+     */
+    suspend fun hapusMedia(urlAtauId: String): Result<Unit> = runCatching {
+        if (!configured) return@runCatching
+        val id = ImageUpload.ekstrakMediaId(urlAtauId) ?: return@runCatching
+        call("DELETE", "/media/$id")
+        Unit
+    }
+
+    /**
+     * Hapus banyak media draf/batal sekaligus (`POST /media/hapus`).
+     * Hanya ID milik server sendiri yang dikirim; yang lain diabaikan otomatis.
+     */
+    suspend fun hapusMediaBatch(urls: Collection<String>): Result<Unit> = runCatching {
+        if (!configured) return@runCatching
+        val ids = urls.mapNotNull { ImageUpload.ekstrakMediaId(it) }.distinct()
+        if (ids.isEmpty()) return@runCatching
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        call("POST", "/media/hapus", JSONObject().put("ids", arr))
+        Unit
     }
 
     /* --------------------------------------------------------------- lewati intro ---- */

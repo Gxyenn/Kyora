@@ -64,9 +64,8 @@ import com.kyora.app.ui.theme.kacaCair
  * Ikon dipilih pengguna dari deretan di halaman pengaturan profil. Di sini Developer bisa
  * mengunggah ikon baru atau menghapus yang ada.
  *
- * Unggahan memakai layanan gambar (catbox.moe) seperti lampiran chat — berkas diperkecil dulu
- * supaya ringan. URL hasil unggahan **tidak pernah ditampilkan** ke siapa pun: server menyimpannya
- * dan aplikasi hanya menerima tautan aman dari server.
+ * Unggahan langsung ke server Kyora sendiri (`POST /media`, jenis `ikon`) — berkas diperkecil dulu
+ * supaya ringan. Ikon yang dihapus otomatis dibersihkan di server bila tidak lagi dipakai.
  */
 @Composable
 fun IconProfilManager() {
@@ -87,7 +86,7 @@ fun IconProfilManager() {
         ikon.addAll(repo.remoteConfig.avatarIcons)
     }
 
-    fun simpan(pesanSukses: String) {
+    fun simpan(pesanSukses: String, urlBaruJikaGagal: String? = null) {
         scope.launch {
             val arr = JSONArray()
             ikon.forEach { item ->
@@ -100,6 +99,10 @@ fun IconProfilManager() {
                     pesan = pesanSukses
                 }
                 .onFailure {
+                    if (urlBaruJikaGagal != null) {
+                        ikon.removeAll { it.url == urlBaruJikaGagal }
+                        ImageUpload.hapusDiLatar(repo.cloud, urlBaruJikaGagal)
+                    }
                     galat = true
                     pesan = it.message ?: "Gagal menyimpan ikon"
                 }
@@ -114,10 +117,10 @@ fun IconProfilManager() {
             galat = false
             progres = 0f
             pesan = "Mengunggah ikon…"
-            ImageUpload.upload(context, uri, repo.cloud) { progres = it }
+            ImageUpload.upload(context, uri, repo.cloud, jenis = "ikon") { progres = it }
                 .onSuccess { url ->
                     ikon.add(AvatarIcon(id = "ic-${System.currentTimeMillis()}", url = url))
-                    simpan("Ikon ditambahkan.")
+                    simpan("Ikon ditambahkan.", urlBaruJikaGagal = url)
                 }
                 .onFailure {
                     galat = true
@@ -222,8 +225,8 @@ fun IconProfilManager() {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Ikon diunggah otomatis ke layanan gambar. Tautan aslinya tidak pernah ditampilkan — " +
-                "aplikasi memakai tautan aman dari server.",
+            "Ikon disimpan otomatis di server Kyora. Ikon yang dihapus dari daftar akan dibersihkan " +
+                "otomatis bila tidak lagi dipakai pengguna.",
             color = KyoraMutedForeground.copy(alpha = 0.85f),
             fontSize = 9.5.sp,
             lineHeight = 14.sp,

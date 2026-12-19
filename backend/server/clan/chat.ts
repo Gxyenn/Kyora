@@ -32,7 +32,7 @@ export function sanitasiPesan(raw: unknown): string {
 }
 
 const MAKS_FOTO_CLAN = 2;
-const URL_LAMPIRAN = /^https:\/\/[^\s|<>"']+$/i;
+const URL_LAMPIRAN = /^(?:https:\/\/[^\s|<>"']+|https?:\/\/[^\s|<>"']*\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{2,5})?(?:\?[^\s|<>"']*)?|\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{2,5})?)$/i;
 
 /** Ringkasan satu pesan untuk kutipan balasan (foto/stiker tidak menampilkan URL). */
 export function cuplikanPesan(body: string): { teks: string; foto: boolean } {
@@ -213,6 +213,7 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
       }
       const nowIso = new Date().toISOString();
       const id = crypto.randomUUID();
+      const bodySimpan = deps.normalisasiMediaDalamPesan ? deps.normalisasiMediaDalamPesan(text) : text;
 
       const inserted = await deps.rows(`clan_chat_messages`, {
         method: "POST",
@@ -220,18 +221,19 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
           id,
           clan_id: clanId,
           user_id: me.sub,
-          body: text,
+          body: bodySimpan,
           reply_id: replyId,
           created_at: nowIso,
         }),
       });
+      if (deps.sapuMediaClan) void deps.sapuMediaClan();
 
       return deps.ok({
         message: inserted[0] ?? {
           id,
           clan_id: clanId,
           user_id: me.sub,
-          body: text,
+          body: bodySimpan,
           reply_id: replyId,
           created_at: nowIso,
         },
@@ -286,7 +288,7 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
 
       const [mem, msgs] = await Promise.all([
         deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`),
-        deps.rows(`clan_chat_messages?select=id,user_id,deleted_at&id=eq.${enc(msgId)}&clan_id=eq.${enc(clanId)}&limit=1`),
+        deps.rows(`clan_chat_messages?select=id,user_id,body,deleted_at&id=eq.${enc(msgId)}&clan_id=eq.${enc(clanId)}&limit=1`),
       ]);
       if (!mem.length) throw dilarang("Kamu bukan anggota clan ini.");
       if (!msgs.length || msgs[0].deleted_at) throw tidakDitemukan("Pesan tidak ditemukan.");
@@ -300,6 +302,9 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
         method: "PATCH",
         body: JSON.stringify({ deleted_by: me.sub, deleted_at: new Date().toISOString() }),
       });
+      if (deps.hapusMedia && String(msgs[0].body ?? "").includes("/media/")) {
+        void deps.hapusMedia([String(msgs[0].body)], ["chat_clan", "lain"]);
+      }
       return deps.ok({ ok: true, deleted_id: msgId });
     }
 

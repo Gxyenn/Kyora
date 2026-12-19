@@ -420,128 +420,121 @@ function tanpaProksiIkon(value: any): any {
 
 /* -------------------------------------------------------------------------------- media ---- */
 //
-// **Kebijakan media hibrida** (keputusan pemilik, 2026-12):
+// **Media 100% di server sendiri** (`public.media`, tautan `/media/<id>.<ext>`):
+//   Semua media baru — foto profil, GIF profil, background gambar/GIF/MP4, foto chat global,
+//   chat pribadi (PB), chat clan, stiker PNG/GIF/MP4, logo/banner clan, foto masukan, ikon
+//   profil, bukti bayar, dan QRIS — disimpan di server Kyora sendiri. Tidak ada lagi unggahan
+//   baru ke Imgur atau catbox.moe.
 //
-//   • Disimpan di database (`public.media`, tautan `/media/<id>`):
-//       avatar  — foto profil
-//       bukti   — bukti transfer / TRX Premium
-//       qris    — gambar QRIS statis yang diunggah lewat Panel VPS
-//   • Disimpan di layanan luar (Imgur → catbox.moe sebagai cadangan):
-//       background, chat, gift, stiker, dan jenis lain yang tidak terdaftar
-//
-// Satu fungsi kebijakan ([tujuanMedia]) menjadi sumber kebenaran untuk pembagian ini. Aplikasi
-// memakai `POST /media` hanya untuk jenis DB, dan jalur `/upload` (warisan) tetap meneruskan
-// ke layanan luar supaya APK lama tidak rusak.
+// **Pembersihan pintar (otomatis):**
+//   • Foto/background profil atau logo/banner clan yang diganti berhasil → media lama dihapus.
+//   • Foto di Chat Global yang sudah keluar dari jendela tampil (50 pesan terbaru per room
+//     non-pengumuman) atau pesannya dihapus → foto dihapus otomatis dari server.
+//   • Foto di Chat PB (pribadi) TIDAK dihapus hanya karena tertimbun pesan baru; ia dihapus
+//     saat pengguna membatalkan lampiran sebelum kirim, menghapus pesan/percakapan, atau
+//     meninggalkan unggahan draf yang tidak pernah terkirim.
+//   • Stiker (`kind = 'stiker'`) disimpan untuk koleksi lintas chat dan tidak ikut terhapus
+//     saat pesan Chat Global keluar jendela.
 //
 // URL lama (catbox/imgur) yang masih tersimpan tetap ditampilkan lewat proksi `/img` — lihat
 // [proxyAvatar] dan [hostGambar].
 
-/** Tujuan penyimpanan sebuah jenis media. */
-type TujuanMedia = "db" | "luar";
+/** Tujuan penyimpanan sebuah jenis media (selalu server sendiri). */
+type TujuanMedia = "db";
 
-/**
- * Kebijakan media terpusat: **satu-satunya** tempat yang menentukan DB atau layanan luar.
- *
- * `background` dan `lain` (chat/gift/stiker) sengaja **tidak** ada di daftar DB. Nilai tak
- * dikenal diperlakukan sebagai `luar` supaya tidak pernah ada data besar yang tanpa sengaja
- * masuk ke Postgres.
- */
-function tujuanMedia(kind: string): TujuanMedia {
-  const k = String(kind ?? "").trim().toLowerCase();
-  return k === "avatar" || k === "bukti" || k === "qris" ? "db" : "luar";
+/** Semua media baru disimpan di server sendiri. */
+function tujuanMedia(_kind: string): TujuanMedia {
+  return "db";
 }
 
-/** Jenis yang boleh masuk `POST /media` (hanya yang bertujuan DB). */
-const MEDIA_JENIS = new Set(["avatar", "bukti", "qris"]);
+/** Jenis media yang diizinkan masuk `POST /media`. */
+const MEDIA_JENIS = new Set([
+  "avatar",
+  "background",
+  "bukti",
+  "qris",
+  "chat_global",
+  "chat_pb",
+  "chat_clan",
+  "stiker",
+  "clan",
+  "feedback",
+  "ikon",
+  "lain",
+]);
 
-/** MIME yang diterima beserta ekstensinya. Daftar ini sengaja sempit. */
+/** MIME yang diterima beserta ekstensinya (gambar statis, GIF animasi, dan video MP4). */
 const MEDIA_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
+  "image/gif": "gif",
+  "video/mp4": "mp4",
 };
 
-/** Batas ukuran per jenis (byte). Jenis `luar` memakai batas lamanya di sisi aplikasi. */
+/** Batas ukuran per jenis (byte). */
 const MEDIA_BATAS_BYTE: Record<string, number> = {
-  avatar: 2 * 1024 * 1024,
+  avatar: 10 * 1024 * 1024,
+  background: 10 * 1024 * 1024,
   bukti: 4 * 1024 * 1024,
   qris: 4 * 1024 * 1024,
+  chat_global: 10 * 1024 * 1024,
+  chat_pb: 10 * 1024 * 1024,
+  chat_clan: 10 * 1024 * 1024,
+  stiker: 8 * 1024 * 1024,
+  clan: 10 * 1024 * 1024,
+  feedback: 10 * 1024 * 1024,
+  ikon: 4 * 1024 * 1024,
+  lain: 10 * 1024 * 1024,
 };
 
-/** Kuota per pengguna untuk media DB. Isinya kecil, jadi kuotanya juga kecil. */
-const MEDIA_MAKS_JUMLAH = 30;
-const MEDIA_MAKS_TOTAL_BYTE = 15 * 1024 * 1024;
+/** Kuota per pengguna untuk media server (mencegah spam/penyalahgunaan). */
+const MEDIA_MAKS_JUMLAH = 200;
+const MEDIA_MAKS_TOTAL_BYTE = 100 * 1024 * 1024;
 
-/* ------------------------------------------------------- unggah ke layanan luar ---- */
-//
-// Kode ini dipulihkan dari commit 40c3717 (induk 8ee2e05), saat jalur Imgur/catbox masih ada.
-// Urutannya tetap sama seperti dulu: **Imgur dulu**, lalu **catbox.moe** sebagai cadangan.
+/** Jumlah pesan terbaru yang tampil di layar Chat Global / Chat Clan. */
+const JENDELA_CHAT_GLOBAL = 50;
+const JENDELA_CHAT_CLAN = 50;
+/** Masa tenggang (menit) sebelum unggahan draf yang tidak pernah dipakai dianggap yatim. */
+const JEDA_YATIM_MENIT = 30;
+/** Masa tenggang (detik) agar draf chat yang baru diunggah tidak terhapus sebelum tombol Kirim ditekan. */
+const JEDA_DRAF_CHAT_DETIK = 120;
 
-const IMGUR_UPLOAD = "https://api.imgur.com/3/image";
-const CATBOX_UPLOAD = "https://catbox.moe/user/api.php";
-/** Client-ID publik Imgur — penanda aplikasi, bukan kredensial. */
-const IMGUR_CLIENT_ID = Deno.env.get("KYORA_IMGUR_CLIENT_ID") ?? "546c25a59c58ad7";
+const REGEX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REGEX_MEDIA_PATH = /\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.[a-z0-9]{2,5})?(?=[?#|\s"']|$)/gi;
 
-/**
- * Teruskan berkas ke layanan gambar publik dan kembalikan URL-nya.
- *
- * Berkas **tidak** disimpan di server ini. Balasan `null` bila kedua layanan gagal; pemanggil
- * yang memutuskan status HTTP-nya.
- */
-async function unggahKeLayananGambar(
-  bytes: Uint8Array,
-  nama: string,
-  contentType: string,
-): Promise<string | null> {
-  // ── Imgur (anonim) ──────────────────────────────────────────────────────────────────────
-  try {
-    const form = new FormData();
-    form.append("image", new Blob([bytes as unknown as BlobPart], { type: contentType }), nama);
-    const res = await fetch(IMGUR_UPLOAD, {
-      method: "POST",
-      headers: { authorization: `Client-ID ${IMGUR_CLIENT_ID}` },
-      body: form,
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const link = String(json?.data?.link ?? "").trim();
-      if (link) return link;
-    }
-  } catch {
-    // Lanjut ke cadangan.
-  }
-
-  // ── catbox.moe (tanpa kunci API) ────────────────────────────────────────────────────────
-  try {
-    const form = new FormData();
-    form.append("reqtype", "fileupload");
-    form.append("fileToUpload", new Blob([bytes as unknown as BlobPart], { type: contentType }), nama);
-    const res = await fetch(CATBOX_UPLOAD, { method: "POST", body: form });
-    if (res.ok) {
-      const teks = (await res.text()).trim();
-      if (teks.startsWith("http")) return teks;
-    }
-  } catch {
-    // Keduanya gagal.
-  }
-
-  return null;
+/** Ekstrak UUID media dari path `/media/<uuid>[.<ext>]`, URL absolut, atau UUID polos. */
+function ekstrakMediaId(raw: string | null | undefined): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  if (REGEX_UUID.test(s)) return s.toLowerCase();
+  const tanpaQuery = s.split(/[?#]/)[0];
+  const m = tanpaQuery.match(/\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.[a-z0-9]{2,5})?$/i);
+  if (m) return m[1].toLowerCase();
+  const segmen = tanpaQuery.replace(/\.[a-z0-9]{2,5}$/i, "");
+  return REGEX_UUID.test(segmen) ? segmen.toLowerCase() : null;
 }
 
-/** Nama berkas aman untuk layanan luar (tanpa data pribadi). */
-function namaBerkasLuar(sub: string, ekstensi: string): string {
-  const acak = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-  return `kyora-${sub.replace(/[^a-zA-Z0-9]/g, "").slice(-8) || "user"}-${Date.now()}-${acak}.${ekstensi}`;
+/** Ekstrak seluruh UUID media unik yang muncul di dalam sebuah teks/badan pesan. */
+function ekstrakSemuaMediaId(teks: string | null | undefined): string[] {
+  const s = String(teks ?? "");
+  if (!s.includes("/media/")) return [];
+  const hasil = new Set<string>();
+  for (const m of s.matchAll(REGEX_MEDIA_PATH)) {
+    if (m[1]) hasil.add(m[1].toLowerCase());
+  }
+  return [...hasil];
 }
 
 /** Tautan absolut bila backend punya alamat publik, selain itu path relatif. */
-function urlMedia(id: string): string {
-  const path = `/media/${id}`;
+function urlMedia(id: string, mime?: string): string {
+  const ext = mime ? MEDIA_MIME[String(mime).toLowerCase()] : "";
+  const path = ext ? `/media/${id}.${ext}` : `/media/${id}`;
   return KYORA_PUBLIC_URL ? `${BASE_FUNGSI}${path}` : path;
 }
 
 /**
- * Kembalikan tautan media milik backend sendiri ke bentuk path `/media/<id>`.
+ * Kembalikan tautan media milik backend sendiri ke bentuk path `/media/<id>[.<ext>]`.
  *
  * Aplikasi boleh menyimpan tautan absolut (hasil `POST /media`); database lebih tahan lama
  * bila yang tersimpan hanya path, karena domain bisa berganti tanpa memigrasikan data.
@@ -557,58 +550,571 @@ function normalisasiMediaUrl(url: string | null | undefined): string {
   for (const p of awalan) {
     if (u.startsWith(p)) return `/media/${u.slice(p.length).split(/[?#]/)[0]}`;
   }
+  // Juga tangkap host lain yang menunjuk path `/media/<uuid>[.<ext>]` milik backend kita.
+  const m = u.match(/^https?:\/\/[^/\s]+(?:\/functions\/v1\/[^/\s]+)?(\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{2,5})?)(?:[?#].*)?$/i);
+  if (m) return m[1];
   return u;
 }
 
 /** Benar bila URL adalah tautan media internal (relatif maupun absolut). */
 function urlMediaInternal(url: string | null | undefined): boolean {
   const u = String(url ?? "").trim();
-  return u.startsWith("/media/") ||
-    (!!KYORA_PUBLIC_URL && (u.startsWith(`${BASE_FUNGSI}/media/`) ||
-      u.startsWith(`${KYORA_PUBLIC_URL.replace(/\/+$/, "")}/media/`)));
+  if (!u) return false;
+  if (u.startsWith("/media/")) return ekstrakMediaId(u) !== null;
+  if (
+    KYORA_PUBLIC_URL &&
+    (u.startsWith(`${BASE_FUNGSI}/media/`) || u.startsWith(`${KYORA_PUBLIC_URL.replace(/\/+$/, "")}/media/`))
+  ) {
+    return ekstrakMediaId(u) !== null;
+  }
+  return /^https?:\/\/[^/\s]+(?:\/functions\/v1\/[^/\s]+)?\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{2,5})?(?:[?#].*)?$/i
+    .test(u);
 }
 
 /**
- * Hapus foto profil **lama** yang tersimpan di database (`media.kind = 'avatar'`) setelah
- * pengguna menekan Simpan dengan foto baru.
+ * Ubah tautan media milik sendiri di dalam badan pesan (`#imgs`, `#img`, `#stk`) menjadi path
+ * relatif `/media/<uuid>.<ext>` sebelum disimpan ke database agar tahan pergantian domain.
+ */
+function normalisasiMediaDalamPesan(body: string): string {
+  if (!body || !body.includes("/media/")) return body;
+  const rapikan = (u: string): string => {
+    const t = u.trim();
+    return urlMediaInternal(t) ? normalisasiMediaUrl(t) : t;
+  };
+  return body
+    .split("\n")
+    .map((baris) => {
+      if (baris.startsWith("#imgs ")) {
+        return `#imgs ${baris.slice("#imgs ".length).split("|").map(rapikan).join("|")}`;
+      }
+      if (baris.startsWith("#stk ")) return `#stk ${rapikan(baris.slice("#stk ".length))}`;
+      if (baris.startsWith("#img ")) return `#img ${rapikan(baris.slice("#img ".length))}`;
+      return baris;
+    })
+    .join("\n");
+}
+
+/** Pastikan skema `public.media` mendukung GIF/MP4 dan semua jenis media (idempoten, sekali jalan). */
+let skemaMediaSiap = false;
+async function siapkanSkemaMediaMandiri(): Promise<void> {
+  if (skemaMediaSiap) return;
+  try {
+    await dbMedia(async (db) => {
+      await db.unsafe(`
+        DO $media_mandiri$
+        DECLARE
+          c record;
+        BEGIN
+          IF to_regclass('public.media') IS NULL THEN
+            RETURN;
+          END IF;
+          FOR c IN
+            SELECT con.conname
+              FROM pg_constraint con
+              JOIN pg_class tbl ON tbl.oid = con.conrelid
+              JOIN pg_namespace ns ON ns.oid = tbl.relnamespace
+             WHERE ns.nspname = 'public'
+               AND tbl.relname = 'media'
+               AND con.contype = 'c'
+               AND (
+                 pg_get_constraintdef(con.oid) LIKE '%kind%'
+                 OR pg_get_constraintdef(con.oid) LIKE '%mime%'
+               )
+          LOOP
+            EXECUTE format('ALTER TABLE public.media DROP CONSTRAINT %I', c.conname);
+          END LOOP;
+          ALTER TABLE public.media
+            ADD CONSTRAINT media_kind_check
+            CHECK (kind IN (
+              'avatar', 'background', 'bukti', 'qris',
+              'chat_global', 'chat_pb', 'chat_clan',
+              'stiker', 'clan', 'feedback', 'ikon', 'lain'
+            ));
+          ALTER TABLE public.media
+            ADD CONSTRAINT media_mime_check
+            CHECK (mime IN (
+              'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4'
+            ));
+        END
+        $media_mandiri$;
+        DROP INDEX IF EXISTS public.media_user_sha_idx;
+        CREATE INDEX IF NOT EXISTS media_user_kind_sha_idx ON public.media (user_id, kind, sha256);
+        CREATE INDEX IF NOT EXISTS media_kind_created_idx ON public.media (kind, created_at ASC);
+      `);
+    });
+    skemaMediaSiap = true;
+  } catch (e) {
+    console.warn("[kyora] siapkanSkemaMediaMandiri gagal (akan dicoba ulang):", (e as Error).message);
+  }
+}
+
+/**
+ * Kumpulkan seluruh UUID media yang masih aktif dirujuk di database (Postgres + sqld).
  *
- * Aturan:
- *  • Hanya media internal `/media/<id>` yang dihapus. Foto lama di imgur/catbox/Google tidak
- *    disentuh sama sekali (tidak ada migrasi diam-diam).
- *  • Hanya baris milik pengguna itu sendiri dengan jenis `avatar`.
- *  • Dilewati bila masih dirujuk tempat lain (pengguna lain, pengaturan seperti `avatar_icons`),
- *    atau bila pengecekan rujukan gagal — lebih baik tersisa satu berkas daripada salah hapus.
- *  • Kegagalan di sini tidak boleh menggagalkan penyimpanan profil.
+ *  • `users` (avatar_url, background_url), `clans` (logo_url, banner_url), `app_settings`,
+ *    `premium_requests` (PG + sqld), `inbox` (SEMUA chat PB & masukan — tidak pernah dipangkas
+ *    oleh batas jendela).
+ *  • `global_messages`: HANYA jendela 50 pesan terbaru per room biasa, dan seluruh pesan
+ *    non-hapus pada channel Pengumuman. Pesan yang sudah keluar jendela atau dihapus tidak
+ *    dianggap aktif lagi.
+ *  • `clan_chat_messages`: HANYA jendela 50 pesan terbaru non-hapus per clan.
+ */
+async function kumpulkanRujukanAktif(): Promise<Set<string>> {
+  const aktif = new Set<string>();
+  const tambahDari = (teks: unknown) => {
+    for (const id of ekstrakSemuaMediaId(String(teks ?? ""))) aktif.add(id);
+  };
+
+  // 1) Rujukan di Postgres (users, clans, app_settings, premium_requests, dan tabel chat jika belum di sqld).
+  await dbMedia(async (db) => {
+    const pgRows = await db`
+      SELECT avatar_url AS v FROM public.users WHERE avatar_url LIKE '%/media/%'
+      UNION ALL
+      SELECT background_url FROM public.users WHERE background_url LIKE '%/media/%'
+      UNION ALL
+      SELECT value::text FROM public.app_settings WHERE value::text LIKE '%/media/%'
+      UNION ALL
+      SELECT proof_url FROM public.premium_requests WHERE proof_url LIKE '%/media/%'
+    `;
+    // deno-lint-ignore no-explicit-any
+    for (const r of pgRows as any[]) tambahDari(r.v);
+
+    // Tabel clan opsional (bisa belum ada pada instalasi lama).
+    try {
+      const clanRows = await db`
+        SELECT logo_url AS v FROM public.clans WHERE status = 'active' AND logo_url LIKE '%/media/%'
+        UNION ALL
+        SELECT banner_url FROM public.clans WHERE status = 'active' AND banner_url LIKE '%/media/%'
+      `;
+      // deno-lint-ignore no-explicit-any
+      for (const r of clanRows as any[]) tambahDari(r.v);
+    } catch { /* tabel clans belum ada */ }
+
+    // QRIS aktif di app_settings menyimpan `media_id` berupa UUID polos tanpa `/media/`.
+    try {
+      const qrisRows = await db`
+        SELECT value->>'media_id' AS v FROM public.app_settings WHERE key = 'premium_qris'
+      `;
+      // deno-lint-ignore no-explicit-any
+      for (const r of qrisRows as any[]) {
+        const id = ekstrakMediaId(String(r.v ?? ""));
+        if (id) aktif.add(id);
+      }
+    } catch { /* abaikan */ }
+
+    if (!turso) {
+      // Semua pesan inbox (chat PB + feedback) selalu dilindungi.
+      const inboxRows = await db`SELECT body AS v FROM public.inbox WHERE body LIKE '%/media/%'`;
+      // deno-lint-ignore no-explicit-any
+      for (const r of inboxRows as any[]) tambahDari(r.v);
+
+      // Chat Global: 50 pesan terbaru per room biasa + semua pesan non-hapus di Pengumuman.
+      const globalRows = await db`
+        WITH ranked AS (
+          SELECT m.body, m.deleted_at, r.kind AS room_kind,
+                 row_number() OVER (PARTITION BY m.room_id ORDER BY m.created_at DESC) AS rn
+            FROM public.global_messages m
+            JOIN public.global_rooms r ON r.id = m.room_id
+        )
+        SELECT body AS v FROM ranked
+         WHERE deleted_at IS NULL
+           AND body LIKE '%/media/%'
+           AND (room_kind = 'announcement' OR rn <= ${JENDELA_CHAT_GLOBAL})
+      `;
+      // deno-lint-ignore no-explicit-any
+      for (const r of globalRows as any[]) tambahDari(r.v);
+
+      try {
+        const clanChatRows = await db`
+          WITH ranked AS (
+            SELECT body, deleted_at,
+                   row_number() OVER (PARTITION BY clan_id ORDER BY created_at DESC) AS rn
+              FROM public.clan_chat_messages
+             WHERE deleted_at IS NULL
+          )
+          SELECT body AS v FROM ranked
+           WHERE body LIKE '%/media/%' AND rn <= ${JENDELA_CHAT_CLAN}
+        `;
+        // deno-lint-ignore no-explicit-any
+        for (const r of clanChatRows as any[]) tambahDari(r.v);
+      } catch { /* tabel clan_chat_messages belum ada */ }
+    }
+  });
+
+  // 2) Rujukan di sqld (Turso) bila aktif.
+  if (turso) {
+    // Ambil daftar room & jenisnya dari Postgres.
+    // deno-lint-ignore no-explicit-any
+    const rooms = await rows<any>("global_rooms?select=id,kind&limit=500").catch(() => []);
+    const pengumumanIds = new Set<string>(
+      rooms.filter((r) => String(r.kind) === "announcement").map((r) => String(r.id)),
+    );
+    const semuaRoomIds = rooms.map((r) => String(r.id));
+
+    const [inboxRows, buktiRows] = await turso.sql([
+      { sql: "SELECT body AS v FROM inbox WHERE body LIKE '%/media/%'" },
+      { sql: "SELECT proof_url AS v FROM premium_requests WHERE proof_url LIKE '%/media/%'" },
+    ]);
+    // deno-lint-ignore no-explicit-any
+    for (const r of [...(inboxRows as any[]), ...(buktiRows as any[])]) tambahDari(r.v);
+
+    // Chat Global per room: Pengumuman semua pesan non-hapus; room biasa 50 pesan terbaru.
+    for (const rid of semuaRoomIds) {
+      const [gRows] = await turso.sql([
+        pengumumanIds.has(rid)
+          ? {
+            sql: "SELECT body AS v FROM global_messages WHERE room_id = ? AND deleted_at IS NULL AND body LIKE '%/media/%'",
+            args: [rid],
+          }
+          : {
+            sql: `SELECT body AS v FROM (
+                    SELECT body, deleted_at FROM global_messages
+                     WHERE room_id = ?
+                     ORDER BY created_at DESC LIMIT ?
+                  ) WHERE deleted_at IS NULL AND body LIKE '%/media/%'`,
+            args: [rid, JENDELA_CHAT_GLOBAL],
+          },
+      ]);
+      // deno-lint-ignore no-explicit-any
+      for (const r of gRows as any[]) tambahDari(r.v);
+    }
+
+    // Chat Clan: 50 pesan terbaru non-hapus per clan yang punya media.
+    try {
+      const [clanIdsRows] = await turso.sql([
+        { sql: "SELECT DISTINCT clan_id FROM clan_chat_messages WHERE deleted_at IS NULL AND body LIKE '%/media/%'" },
+      ]);
+      // deno-lint-ignore no-explicit-any
+      for (const cr of clanIdsRows as any[]) {
+        const cid = String(cr.clan_id ?? "");
+        if (!cid) continue;
+        const [cRows] = await turso.sql([{
+          sql: `SELECT body AS v FROM (
+                  SELECT body FROM clan_chat_messages
+                   WHERE clan_id = ? AND deleted_at IS NULL
+                   ORDER BY created_at DESC LIMIT ?
+                ) WHERE body LIKE '%/media/%'`,
+          args: [cid, JENDELA_CHAT_CLAN],
+        }]);
+        // deno-lint-ignore no-explicit-any
+        for (const r of cRows as any[]) tambahDari(r.v);
+      }
+    } catch { /* abaikan bila tabel belum terisi */ }
+  }
+
+  return aktif;
+}
+
+/**
+ * Periksa cepat apakah SATU media UUID masih dirujuk di tempat aktif mana pun.
+ * Bila pemeriksaan gagal, mengembalikan `true` (aman — lebih baik tidak menghapus daripada salah hapus).
+ */
+async function mediaMasihDirujuk(id: string): Promise<boolean> {
+  try {
+    const pola = `%/media/${id}%`;
+    const diPg = await dbMedia(async (db) => {
+      const u = await db`
+        SELECT 1 FROM public.users
+         WHERE avatar_url LIKE ${pola} OR background_url LIKE ${pola} LIMIT 1`;
+      if (u.length) return true;
+      const s = await db`
+        SELECT 1 FROM public.app_settings
+         WHERE value::text LIKE ${pola} OR (key = 'premium_qris' AND value->>'media_id' = ${id}) LIMIT 1`;
+      if (s.length) return true;
+      const p = await db`
+        SELECT 1 FROM public.premium_requests WHERE proof_url LIKE ${pola} LIMIT 1`;
+      if (p.length) return true;
+      try {
+        const cl = await db`
+          SELECT 1 FROM public.clans
+           WHERE status = 'active' AND (logo_url LIKE ${pola} OR banner_url LIKE ${pola}) LIMIT 1`;
+        if (cl.length) return true;
+      } catch { /* tabel clans belum ada */ }
+      if (!turso) {
+        const ib = await db`SELECT 1 FROM public.inbox WHERE body LIKE ${pola} LIMIT 1`;
+        if (ib.length) return true;
+        const gm = await db`
+          WITH ranked AS (
+            SELECT m.body, m.deleted_at, r.kind AS room_kind,
+                   row_number() OVER (PARTITION BY m.room_id ORDER BY m.created_at DESC) AS rn
+              FROM public.global_messages m
+              JOIN public.global_rooms r ON r.id = m.room_id
+          )
+          SELECT 1 FROM ranked
+           WHERE deleted_at IS NULL AND body LIKE ${pola}
+             AND (room_kind = 'announcement' OR rn <= ${JENDELA_CHAT_GLOBAL})
+           LIMIT 1`;
+        if (gm.length) return true;
+        try {
+          const cc = await db`
+            WITH ranked AS (
+              SELECT body, row_number() OVER (PARTITION BY clan_id ORDER BY created_at DESC) AS rn
+                FROM public.clan_chat_messages
+               WHERE deleted_at IS NULL
+            )
+            SELECT 1 FROM ranked WHERE body LIKE ${pola} AND rn <= ${JENDELA_CHAT_CLAN} LIMIT 1`;
+          if (cc.length) return true;
+        } catch { /* abaikan */ }
+      }
+      return false;
+    });
+    if (diPg) return true;
+
+    if (turso) {
+      const [ib, pr, gm, cc] = await turso.sql([
+        { sql: "SELECT 1 AS ada FROM inbox WHERE body LIKE ? LIMIT 1", args: [pola] },
+        { sql: "SELECT 1 AS ada FROM premium_requests WHERE proof_url LIKE ? LIMIT 1", args: [pola] },
+        { sql: "SELECT room_id, id FROM global_messages WHERE deleted_at IS NULL AND body LIKE ? LIMIT 5", args: [pola] },
+        { sql: "SELECT clan_id, id FROM clan_chat_messages WHERE deleted_at IS NULL AND body LIKE ? LIMIT 5", args: [pola] },
+      ]);
+      if (ib.length || pr.length) return true;
+      // Cek apakah pesan global yang merujuk media ini masih berada dalam jendela 50 terbaru / Pengumuman.
+      // deno-lint-ignore no-explicit-any
+      for (const m of gm as any[]) {
+        const rid = String(m.room_id ?? "");
+        const mid = String(m.id ?? "");
+        if (!rid || !mid) continue;
+        // deno-lint-ignore no-explicit-any
+        const rm = (await rows<any>(`global_rooms?select=kind&id=eq.${enc(rid)}&limit=1`).catch(() => []))[0];
+        if (String(rm?.kind ?? "") === "announcement") return true;
+        const [top] = await turso.sql([{
+          sql: "SELECT id FROM global_messages WHERE room_id = ? ORDER BY created_at DESC LIMIT ?",
+          args: [rid, JENDELA_CHAT_GLOBAL],
+        }]);
+        // deno-lint-ignore no-explicit-any
+        if ((top as any[]).some((t) => String(t.id) === mid)) return true;
+      }
+      // Cek jendela Chat Clan (50 terbaru non-hapus).
+      // deno-lint-ignore no-explicit-any
+      for (const m of cc as any[]) {
+        const cid = String(m.clan_id ?? "");
+        const mid = String(m.id ?? "");
+        if (!cid || !mid) continue;
+        const [top] = await turso.sql([{
+          sql: "SELECT id FROM clan_chat_messages WHERE clan_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT ?",
+          args: [cid, JENDELA_CHAT_CLAN],
+        }]);
+        // deno-lint-ignore no-explicit-any
+        if ((top as any[]).some((t) => String(t.id) === mid)) return true;
+      }
+    }
+    return false;
+  } catch (e) {
+    console.warn("mediaMasihDirujuk gagal (dianggap masih dipakai):", (e as Error).message);
+    return true;
+  }
+}
+
+interface OpsiHapusMedia {
+  hanyaPemilik?: string;
+  hanyaJenis?: string[];
+  izinkanStiker?: boolean;
+  izinkanQris?: boolean;
+}
+
+/**
+ * Hapus media internal secara aman: hanya menghapus UUID yang sudah TIDAK dirujuk di mana pun.
+ * Kegagalan tidak pernah melempar keluar agar alur utama (simpan profil, hapus pesan) tidak gagal.
+ */
+async function hapusMediaAman(
+  idsAtauUrl: Array<string | null | undefined>,
+  opsi: OpsiHapusMedia = {},
+): Promise<number> {
+  try {
+    const ids = [...new Set(
+      idsAtauUrl.flatMap((v) => {
+        const s = String(v ?? "");
+        const satu = ekstrakMediaId(s);
+        return satu ? [satu] : ekstrakSemuaMediaId(s);
+      }),
+    )];
+    if (!ids.length) return 0;
+
+    let terhapus = 0;
+    for (const id of ids) {
+      const meta = await dbMedia(async (db) =>
+        await db`SELECT user_id, kind FROM public.media WHERE id = ${id} LIMIT 1`);
+      if (!meta.length) continue;
+      const row = meta[0];
+      const kind = String(row.kind ?? "");
+      if (kind === "stiker" && !opsi.izinkanStiker) continue;
+      if (kind === "qris" && !opsi.izinkanQris) continue;
+      if (opsi.hanyaPemilik && String(row.user_id) !== opsi.hanyaPemilik) continue;
+      if (opsi.hanyaJenis?.length && !opsi.hanyaJenis.includes(kind)) continue;
+      if (await mediaMasihDirujuk(id)) continue;
+      await dbMedia(async (db) => await db`DELETE FROM public.media WHERE id = ${id}`);
+      terhapus++;
+    }
+    return terhapus;
+  } catch (e) {
+    console.warn("hapusMediaAman gagal (diabaikan):", (e as Error).message);
+    return 0;
+  }
+}
+
+/**
+ * Hapus foto profil lama (baik statis maupun GIF) di server setelah pengguna berhasil menggantinya.
  */
 async function hapusAvatarMediaLama(
   userId: string,
   urlLama: string | null | undefined,
   urlBaru: string | null | undefined,
 ): Promise<void> {
+  const idLama = ekstrakMediaId(urlLama);
+  const idBaru = ekstrakMediaId(urlBaru);
+  if (!idLama || idLama === idBaru) return;
+  await hapusMediaAman([idLama], { hanyaPemilik: userId, hanyaJenis: ["avatar", "lain"] });
+}
+
+/**
+ * Hapus background profil lama (gambar, GIF, atau MP4) di server setelah diganti atau dihapus.
+ */
+async function hapusBackgroundMediaLama(
+  userId: string,
+  urlLama: string | null | undefined,
+  urlBaru: string | null | undefined,
+): Promise<void> {
+  const idLama = ekstrakMediaId(urlLama);
+  const idBaru = ekstrakMediaId(urlBaru);
+  if (!idLama || idLama === idBaru) return;
+  await hapusMediaAman([idLama], { hanyaPemilik: userId, hanyaJenis: ["background", "lain"] });
+}
+
+/**
+ * Sapu foto Chat Global (`kind = 'chat_global'`) yang pesannya sudah keluar dari jendela tampil
+ * (50 pesan terbaru di room biasa) atau sudah dihapus.
+ *
+ * • Channel Pengumuman tetap dipertahankan.
+ * • Chat PB (`chat_pb`) dan Stiker (`stiker`) TIDAK pernah disentuh oleh fungsi ini.
+ * • Unggahan kurang dari 2 menit dilindungi supaya draf yang sedang ditulis tidak ikut hilang.
+ */
+let sapuGlobalTerakhir = 0;
+async function sapuMediaGlobalLuarJendela(paksa = false): Promise<number> {
+  const sekarang = Date.now();
+  if (!paksa && sekarang - sapuGlobalTerakhir < 15_000) return 0;
+  sapuGlobalTerakhir = sekarang;
   try {
-    if (!urlMediaInternal(urlLama)) return;
-    const lama = normalisasiMediaUrl(urlLama);
-    if (lama === normalisasiMediaUrl(urlBaru)) return;
-    const id = lama.slice("/media/".length);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return;
-    await dbMedia(async (db) => {
-      const pakaiLain = await db`
-        SELECT 1 FROM public.users
-        WHERE id <> ${userId}
-          AND (avatar_url LIKE ${"%/media/" + id + "%"} OR background_url LIKE ${"%/media/" + id + "%"})
-        LIMIT 1`;
-      if (pakaiLain.length > 0) return;
-      const dalamPengaturan = await db`
-        SELECT 1 FROM public.app_settings WHERE value::text LIKE ${"%/media/" + id + "%"} LIMIT 1`;
-      if (dalamPengaturan.length > 0) return;
-      await db`DELETE FROM public.media WHERE id = ${id} AND user_id = ${userId} AND kind = 'avatar'`;
-    });
+    const kandidat = await dbMedia(async (db) =>
+      await db`
+        SELECT id::text AS id FROM public.media
+         WHERE kind = 'chat_global'
+           AND created_at < now() - (${JEDA_DRAF_CHAT_DETIK} * interval '1 second')
+         ORDER BY created_at ASC
+         LIMIT 500`);
+    if (!kandidat.length) return 0;
+
+    const aktif = await kumpulkanRujukanAktif();
+    // deno-lint-ignore no-explicit-any
+    const buang = (kandidat as any[]).map((r) => String(r.id)).filter((id) => !aktif.has(id));
+    if (!buang.length) return 0;
+
+    await dbMedia(async (db) =>
+      await db`DELETE FROM public.media WHERE id = ANY(${buang}::uuid[]) AND kind = 'chat_global'`);
+    return buang.length;
   } catch (e) {
-    console.warn("hapusAvatarMediaLama gagal (diabaikan):", (e as Error).message);
+    console.warn("sapuMediaGlobalLuarJendela gagal (diabaikan):", (e as Error).message);
+    return 0;
   }
 }
 
-/** Jenis gambar menurut magic bytes — bukan menurut header yang bisa dipalsukan. */
+/**
+ * Sapu foto Chat Clan (`kind = 'chat_clan'`) yang pesannya sudah keluar dari 50 pesan terbaru
+ * non-hapus atau sudah dihapus.
+ */
+let sapuClanTerakhir = 0;
+async function sapuMediaClanLuarJendela(paksa = false): Promise<number> {
+  const sekarang = Date.now();
+  if (!paksa && sekarang - sapuClanTerakhir < 15_000) return 0;
+  sapuClanTerakhir = sekarang;
+  try {
+    const kandidat = await dbMedia(async (db) =>
+      await db`
+        SELECT id::text AS id FROM public.media
+         WHERE kind = 'chat_clan'
+           AND created_at < now() - (${JEDA_DRAF_CHAT_DETIK} * interval '1 second')
+         ORDER BY created_at ASC
+         LIMIT 500`);
+    if (!kandidat.length) return 0;
+
+    const aktif = await kumpulkanRujukanAktif();
+    // deno-lint-ignore no-explicit-any
+    const buang = (kandidat as any[]).map((r) => String(r.id)).filter((id) => !aktif.has(id));
+    if (!buang.length) return 0;
+
+    await dbMedia(async (db) =>
+      await db`DELETE FROM public.media WHERE id = ANY(${buang}::uuid[]) AND kind = 'chat_clan'`);
+    return buang.length;
+  } catch (e) {
+    console.warn("sapuMediaClanLuarJendela gagal (diabaikan):", (e as Error).message);
+    return 0;
+  }
+}
+
+/**
+ * Sapuan berkala seluruh media yatim (mis. pengguna menutup paksa aplikasi setelah mengunggah
+ * foto di Chat PB/Global/Profil sebelum menekan Kirim/Simpan).
+ *
+ * • Menjalankan sapuan jendela Chat Global & Chat Clan sekaligus.
+ * • Media non-stiker dan non-qris yang berusia > 30 menit dan tidak dirujuk di tabel aktif mana pun
+ *   otomatis dihapus.
+ * • Foto Chat PB yang SUDAH dikirim tetap dirujuk di `inbox` sehingga TIDAK pernah terhapus.
+ */
+let sapuYatimTerakhir = 0;
+async function sapuMediaYatim(paksa = false): Promise<{ global: number; clan: number; yatim: number }> {
+  const sekarang = Date.now();
+  if (!paksa && sekarang - sapuYatimTerakhir < 5 * 60_000) return { global: 0, clan: 0, yatim: 0 };
+  sapuYatimTerakhir = sekarang;
+  try {
+    const global = await sapuMediaGlobalLuarJendela(true);
+    const clan = await sapuMediaClanLuarJendela(true);
+    const kandidat = await dbMedia(async (db) =>
+      await db`
+        SELECT id::text AS id FROM public.media
+         WHERE kind NOT IN ('stiker', 'qris')
+           AND created_at < now() - (${JEDA_YATIM_MENIT} * interval '1 minute')
+         ORDER BY created_at ASC
+         LIMIT 500`);
+    if (!kandidat.length) return { global, clan, yatim: 0 };
+
+    const aktif = await kumpulkanRujukanAktif();
+    // deno-lint-ignore no-explicit-any
+    const buang = (kandidat as any[]).map((r) => String(r.id)).filter((id) => !aktif.has(id));
+    if (!buang.length) return { global, clan, yatim: 0 };
+
+    await dbMedia(async (db) =>
+      await db`DELETE FROM public.media WHERE id = ANY(${buang}::uuid[]) AND kind NOT IN ('stiker', 'qris')`);
+    return { global, clan, yatim: buang.length };
+  } catch (e) {
+    console.warn("sapuMediaYatim gagal (diabaikan):", (e as Error).message);
+    return { global: 0, clan: 0, yatim: 0 };
+  }
+}
+
+/** Sapu media yatim milik SATU akun (dipakai bila kuota akun hampir penuh). */
+async function sapuMediaYatimAkun(userId: string): Promise<number> {
+  try {
+    const kandidat = await dbMedia(async (db) =>
+      await db`
+        SELECT id::text AS id, kind FROM public.media
+         WHERE user_id = ${userId}
+           AND kind NOT IN ('stiker', 'qris')
+           AND created_at < now() - interval '2 minutes'
+         ORDER BY created_at ASC
+         LIMIT 200`);
+    if (!kandidat.length) return 0;
+    const aktif = await kumpulkanRujukanAktif();
+    // deno-lint-ignore no-explicit-any
+    const buang = (kandidat as any[]).map((r) => String(r.id)).filter((id) => !aktif.has(id));
+    if (!buang.length) return 0;
+    await dbMedia(async (db) =>
+      await db`DELETE FROM public.media WHERE id = ANY(${buang}::uuid[]) AND user_id = ${userId} AND kind NOT IN ('stiker', 'qris')`);
+    return buang.length;
+  } catch {
+    return 0;
+  }
+}
+
+/** Jenis media menurut magic bytes — bukan menurut header yang bisa dipalsukan. */
 function mimeDariMagic(b: Uint8Array): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (
@@ -619,13 +1125,29 @@ function mimeDariMagic(b: Uint8Array): string | null {
     b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
     b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50
   ) return "image/webp";
+  if (
+    b.length >= 6 &&
+    b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 &&
+    (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61
+  ) return "image/gif";
+  // ISO BMFF / MP4: box pertama berupa `ftyp` di offset 4..7 dengan ukuran box >= 8.
+  if (
+    b.length >= 12 &&
+    b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70
+  ) {
+    const boxSize = (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
+    if (boxSize === 0 || (boxSize >= 8 && boxSize <= b.length)) return "video/mp4";
+  }
   return null;
 }
 
-/** Lebar × tinggi dari header gambar; `null` bila tidak bisa dibaca. */
+/** Lebar × tinggi dari header gambar; `null` bila tidak bisa dibaca (termasuk MP4). */
 function dimensiGambar(b: Uint8Array, mime: string): { lebar: number | null; tinggi: number | null } {
   const kosong = { lebar: null as number | null, tinggi: null as number | null };
   try {
+    if (mime === "image/gif" && b.length >= 10) {
+      return { lebar: b[6] | (b[7] << 8), tinggi: b[8] | (b[9] << 8) };
+    }
     if (mime === "image/png" && b.length >= 24) {
       const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
       return { lebar: d.getUint32(16), tinggi: d.getUint32(20) };
@@ -703,7 +1225,7 @@ interface MediaBaris {
 function balasanMedia(row: MediaBaris) {
   return {
     id: String(row.id),
-    url: urlMedia(String(row.id)),
+    url: urlMedia(String(row.id), String(row.mime)),
     mime: String(row.mime),
     ukuran: Number(row.ukuran),
     lebar: row.lebar === null || row.lebar === undefined ? null : Number(row.lebar),
@@ -721,13 +1243,13 @@ class GalatMedia extends Error {
 }
 
 /**
- * Simpan biner media ke `public.media` dengan kuota + dedupe.
+ * Simpan biner media ke `public.media` dengan kuota + dedupe terarah.
  *
- * Dedupe: gambar yang sama persis (sha256 sama) milik pengguna yang sama tidak disimpan dua
- * kali — baris lama dikembalikan, jadi kuota tidak terpakai dua kali.
+ * Dedupe HANYA untuk `qris` dan `stiker` (dalam jenis yang sama). Untuk unggahan chat, avatar,
+ * background, dsb., setiap unggahan selalu mendapat UUID baru agar pembatalan draf atau
+ * penghapusan satu pesan tidak pernah bertabrakan dengan media aktif lain yang isinya kebetulan sama.
  *
- * Kuota diperiksa di dalam transaksi dengan kunci per pengguna supaya dua unggahan bersamaan
- * tidak bisa melampaui batas.
+ * Bila kuota akun tercapai, server otomatis menyapu dulu media yatim akun itu sebelum menolak 429.
  */
 async function simpanMedia(
   userId: string,
@@ -737,51 +1259,64 @@ async function simpanMedia(
   lebar: number | null,
   tinggi: number | null,
 ): Promise<{ row: MediaBaris; baru: boolean }> {
+  await siapkanSkemaMediaMandiri();
   const sha = keHex(await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource));
-  return await dbMedia(async (db) =>
-    // deno-lint-ignore no-explicit-any
-    await db.begin(async (tx: any) => {
-      // Kunci per pengguna: serialkan pemeriksaan kuota + insert.
-      await tx`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+  const simpanSekali = async (sudahDisapu: boolean): Promise<{ row: MediaBaris; baru: boolean } | "penuh"> =>
+    await dbMedia(async (db) =>
+      // deno-lint-ignore no-explicit-any
+      await db.begin(async (tx: any) => {
+        // Kunci per pengguna: serialkan pemeriksaan kuota + insert.
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
 
-      const ada = await tx`
-        SELECT id::text AS id, mime, ukuran, lebar, tinggi
-          FROM public.media WHERE user_id = ${userId} AND sha256 = ${sha} LIMIT 1`;
-      if (ada.length) return { row: ada[0] as MediaBaris, baru: false };
-
-      // Media `qris` adalah aset global (satu gambar untuk semua pengguna), dan akun Developer
-      // Utama tidak dikenai batas kuota unggah PFP/banner/media.
-      const [akunRow] = await tx`
-        SELECT lower(trim(coalesce(email, ''))) AS email FROM public.users WHERE id = ${userId} LIMIT 1`;
-      const devUtamaMedia = OWNER_EMAILS.has(String(akunRow?.email ?? ""));
-      if (!devUtamaMedia) {
-        const [k] = await tx`
-          SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
-            FROM public.media WHERE user_id = ${userId} AND kind <> 'qris'`;
-        const jumlah = Number(k?.jumlah ?? 0);
-        const total = Number(k?.total ?? 0);
-        if (jumlah >= MEDIA_MAKS_JUMLAH) {
-          throw new GalatMedia(
-            429,
-            `Kuota media penuh: maksimal ${MEDIA_MAKS_JUMLAH} berkas per akun. Hapus beberapa media lama lalu coba lagi.`,
-          );
+        if (kind === "qris" || kind === "stiker") {
+          const ada = await tx`
+            SELECT id::text AS id, mime, ukuran, lebar, tinggi
+              FROM public.media WHERE user_id = ${userId} AND kind = ${kind} AND sha256 = ${sha} LIMIT 1`;
+          if (ada.length) return { row: ada[0] as MediaBaris, baru: false };
         }
-        if (total + bytes.length > MEDIA_MAKS_TOTAL_BYTE) {
-          const mb = (MEDIA_MAKS_TOTAL_BYTE / 1024 / 1024).toFixed(0);
-          throw new GalatMedia(
-            429,
-            `Kuota penyimpanan media penuh: maksimal ${mb} MB per akun. Hapus beberapa media lama lalu coba lagi.`,
-          );
-        }
-      }
 
-      const row = await tx`
-        INSERT INTO public.media (user_id, kind, mime, ukuran, sha256, data, lebar, tinggi)
-        VALUES (${userId}, ${kind}, ${mime}, ${bytes.length}, ${sha}, ${bytes}, ${lebar}, ${tinggi})
-        RETURNING id::text AS id, mime, ukuran, lebar, tinggi`;
-      return { row: row[0] as MediaBaris, baru: true };
-    })
-  );
+        // Media `qris` adalah aset global, dan akun Developer Utama bebas dari batas kuota.
+        const [akunRow] = await tx`
+          SELECT lower(trim(coalesce(email, ''))) AS email FROM public.users WHERE id = ${userId} LIMIT 1`;
+        const devUtamaMedia = OWNER_EMAILS.has(String(akunRow?.email ?? ""));
+        if (!devUtamaMedia && kind !== "qris") {
+          const [k] = await tx`
+            SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
+              FROM public.media WHERE user_id = ${userId} AND kind <> 'qris'`;
+          const jumlah = Number(k?.jumlah ?? 0);
+          const total = Number(k?.total ?? 0);
+          if (jumlah >= MEDIA_MAKS_JUMLAH || total + bytes.length > MEDIA_MAKS_TOTAL_BYTE) {
+            if (!sudahDisapu) return "penuh";
+            if (jumlah >= MEDIA_MAKS_JUMLAH) {
+              throw new GalatMedia(
+                429,
+                `Kuota media penuh: maksimal ${MEDIA_MAKS_JUMLAH} berkas aktif per akun.`,
+              );
+            }
+            const mb = (MEDIA_MAKS_TOTAL_BYTE / 1024 / 1024).toFixed(0);
+            throw new GalatMedia(
+              429,
+              `Kuota penyimpanan media penuh: maksimal ${mb} MB aktif per akun.`,
+            );
+          }
+        }
+
+        const row = await tx`
+          INSERT INTO public.media (user_id, kind, mime, ukuran, sha256, data, lebar, tinggi)
+          VALUES (${userId}, ${kind}, ${mime}, ${bytes.length}, ${sha}, ${bytes}, ${lebar}, ${tinggi})
+          RETURNING id::text AS id, mime, ukuran, lebar, tinggi`;
+        return { row: row[0] as MediaBaris, baru: true };
+      })
+    );
+
+  const pertama = await simpanSekali(false);
+  if (pertama !== "penuh") return pertama;
+  await sapuMediaYatimAkun(userId);
+  const kedua = await simpanSekali(true);
+  if (kedua === "penuh") {
+    throw new GalatMedia(429, "Kuota penyimpanan media penuh. Coba lagi sebentar.");
+  }
+  return kedua;
 }
 
 /* --------------------------------------------------------------------------------- REST ----- */
@@ -1438,11 +1973,13 @@ async function sapuPremiumKedaluwarsa(paksa = false): Promise<void> {
 async function hapusBackgroundTanpaHak(kini: string): Promise<void> {
   // deno-lint-ignore no-explicit-any
   const kandidat = await rows<any>(
-    `users?select=id,email,role,is_developer,premium_until&background_url=neq.&` +
+    `users?select=id,email,role,is_developer,premium_until,background_url&background_url=neq.&` +
       `or=(premium_until.is.null,premium_until.lt.${kini})&limit=500`,
   ).catch(() => []);
   // deno-lint-ignore no-explicit-any
-  const ids = kandidat.filter((r: any) => !bolehTampilBackground(r)).map((r: any) => String(r.id));
+  const tanpaHak = kandidat.filter((r: any) => !bolehTampilBackground(r));
+  // deno-lint-ignore no-explicit-any
+  const ids = tanpaHak.map((r: any) => String(r.id));
   if (!ids.length) return;
   await rows(`users?id=in.(${ids.map(enc).join(",")})`, {
     method: "PATCH",
@@ -1456,6 +1993,11 @@ async function hapusBackgroundTanpaHak(kini: string): Promise<void> {
       background_shift_y: 0,
     }),
   }).catch(() => {});
+  // deno-lint-ignore no-explicit-any
+  const urlBgLama = tanpaHak.map((r: any) => String(r.background_url ?? "")).filter(Boolean);
+  if (urlBgLama.length) {
+    void hapusMediaAman(urlBgLama, { hanyaJenis: ["background", "lain"] });
+  }
 }
 
 /* ───────────────────────── Gift & giveaway Premium ───────────────────────── */
@@ -3517,7 +4059,15 @@ async function pushScan() {
     body: JSON.stringify({ key: "push_state", value: stateBaru, updated_at: new Date().toISOString() }),
   });
 
-  return { id_dilihat: ids.length, anime_baru: animeBaru, rilis_baru: rilisBaru, versi: versiTerbaru };
+  const mediaBersih = await sapuMediaYatim(true).catch(() => ({ global: 0, clan: 0, yatim: 0 }));
+
+  return {
+    id_dilihat: ids.length,
+    anime_baru: animeBaru,
+    rilis_baru: rilisBaru,
+    versi: versiTerbaru,
+    media_dibersihkan: mediaBersih,
+  };
 }
 
 /** Cegah dua pemindaian berjalan bersamaan di instance yang sama (klaim event tetap menjaga lintas instance). */
@@ -4704,6 +5254,10 @@ function proksikanGambar(body: string): string {
 
   const proksi = (u: string): string => {
     const url = u.trim();
+    if (!url) return url;
+    if (url.startsWith("/media/") || urlMediaInternal(url)) {
+      return proxyAvatar(normalisasiMediaUrl(url));
+    }
     if (!/^https?:/i.test(url) || !hostGambar(url)) return url;
     if (url.includes("/kyora/img?")) return url;
     return `${KYORA_PUBLIC_URL}/functions/v1/kyora/img?u=${base64urlEncode(url)}`;
@@ -5570,7 +6124,24 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       path,
       method,
       q,
-      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); }, proksikanGambar, adalahDevUtama: (u) => actorIsOwner(u), lengkapiSaldoDevUtama },
+      deps: {
+        ok: (d: unknown) => ok(absolutkanMediaClan(d)),
+        fail,
+        rows,
+        rpcJson,
+        identify: (r) => identify(r),
+        readBody,
+        push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); },
+        proksikanGambar,
+        normalisasiMediaUrl,
+        normalisasiMediaDalamPesan,
+        hapusMedia: async (urls: string[], jenis?: string[]) => {
+          await hapusMediaAman(urls, jenis?.length ? { hanyaJenis: jenis } : {});
+        },
+        sapuMediaClan: async () => { await sapuMediaClanLuarJendela(); },
+        adalahDevUtama: (u) => actorIsOwner(u),
+        lengkapiSaldoDevUtama,
+      },
     });
     if (balasanClan) return balasanClan;
 
@@ -5925,40 +6496,31 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
 
     /* ------------------------------------------------------------------------ media ---- */
     /**
-     * Unggah media ke **database sendiri**.
+     * Unggah media ke **server Kyora sendiri** (`public.media`).
      *
      * Kontrak:
      *  • `POST /media` — badan **biner mentah** (bukan JSON, bukan multipart).
-     *    Header `Content-Type: image/jpeg|image/png|image/webp` dan
-     *    `X-Jenis: avatar|bukti|qris`. Jenis lain **ditolak 400** dan harus lewat `/upload`
-     *    (Imgur → catbox).
+     *    Header `Content-Type: image/jpeg|image/png|image/webp|image/gif|video/mp4` dan
+     *    `X-Jenis: avatar|background|bukti|qris|chat_global|chat_pb|chat_clan|stiker|clan|feedback|ikon|lain`.
      *    Wajib login (JWT/sesi yang sama dengan endpoint lain).
-     *    Batas: avatar 2 MiB, bukti & qris 4 MiB.
      *    Balasan: `{ id, url, mime, ukuran, lebar, tinggi }`.
      *
-     * `GET /media/<id>` sengaja **publik** (tanpa token) karena dipanggil langsung oleh `<img>`
-     * dan Coil. Keamanannya bertumpu pada id UUID acak yang tidak bisa ditebak, bukan pada
-     * header.
+     * `GET /media/<id>[.<ext>]` sengaja **publik** (tanpa token) karena dipanggil langsung oleh
+     * `<img>`, Coil, dan ExoPlayer. Mendukung `ETag` serta `Range` (206 Partial Content untuk MP4).
      */
     if (path === "/media" && method === "POST") {
       const who = await identify(req);
       if (!who) return fail(401, "Login Google diperlukan");
 
-      const jenis = String(req.headers.get("x-jenis") ?? "").trim().toLowerCase();
-      if (tujuanMedia(jenis) !== "db" || !MEDIA_JENIS.has(jenis)) {
-        return fail(
-          400,
-          jenis
-            ? `Jenis "${jenis}" tidak disimpan di database. Hanya avatar, bukti, dan qris yang masuk DB; ` +
-              `background/chat/gift/stiker memakai POST /upload (Imgur/catbox).`
-            : "X-Jenis wajib: avatar, bukti, atau qris",
-        );
+      const jenis = String(req.headers.get("x-jenis") ?? "lain").trim().toLowerCase() || "lain";
+      if (!MEDIA_JENIS.has(jenis)) {
+        return fail(400, `Jenis media "${jenis}" tidak dikenal.`);
       }
       const mime = String(req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       if (!MEDIA_MIME[mime]) {
-        return fail(415, "Tipe gambar harus image/jpeg, image/png, atau image/webp");
+        return fail(415, "Tipe media harus image/jpeg, image/png, image/webp, image/gif, atau video/mp4");
       }
-      const batas = MEDIA_BATAS_BYTE[jenis];
+      const batas = MEDIA_BATAS_BYTE[jenis] ?? (10 * 1024 * 1024);
       const panjangHeader = Number(req.headers.get("content-length") ?? 0);
       if (Number.isFinite(panjangHeader) && panjangHeader > batas) {
         return fail(413, `Ukuran berkas melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB untuk ${jenis}`);
@@ -5971,7 +6533,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       }
       // Magic bytes: header Content-Type tidak boleh dipercaya begitu saja.
       const terdeteksi = mimeDariMagic(buf);
-      if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP yang sah");
+      if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP/GIF atau video MP4 yang sah");
       if (terdeteksi !== mime) return fail(400, "Isi berkas tidak cocok dengan Content-Type");
 
       const { lebar, tinggi } = dimensiGambar(buf, mime);
@@ -5984,12 +6546,29 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       }
     }
 
-    /** Sajikan biner media. Publik lewat id UUID acak; mendukung ETag + If-None-Match. */
+    /** Hapus banyak media draf/batal sekaligus — hanya milik pemanggil yang belum dirujuk aktif. */
+    if (path === "/media/hapus" && method === "POST") {
+      const who = await identify(req);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const payload = await readBody();
+      const daftarMentah: unknown[] = [
+        ...(Array.isArray(payload.ids) ? payload.ids : []),
+        ...(Array.isArray(payload.urls) ? payload.urls : []),
+      ].slice(0, 25);
+      const ids = daftarMentah
+        .map((v) => ekstrakMediaId(String(v ?? "")))
+        .filter((id): id is string => !!id);
+      if (!ids.length) return ok({ ok: true, deleted: 0 });
+      const deleted = await hapusMediaAman(ids, {
+        hanyaPemilik: actorIsOwner(who) ? undefined : who.sub,
+      });
+      return ok({ ok: true, deleted });
+    }
+
+    /** Sajikan biner media. Publik lewat id UUID acak; mendukung ETag + HTTP Range (untuk MP4). */
     if ((method === "GET" || method === "HEAD") && path.startsWith("/media/")) {
-      const id = path.slice("/media/".length);
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-        return fail(404, "Media tidak ditemukan");
-      }
+      const id = ekstrakMediaId(path.slice("/media/".length));
+      if (!id) return fail(404, "Media tidak ditemukan");
       const found = await dbMedia(async (db) =>
         await db`SELECT mime, sha256, data FROM public.media WHERE id = ${id} LIMIT 1`);
       const row = found[0];
@@ -6004,34 +6583,75 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
         });
       }
       const data = row.data as Uint8Array;
+      const total = data.length;
+      const headerDasar: Record<string, string> = {
+        "content-type": String(row.mime),
+        "accept-ranges": "bytes",
+        "cache-control": "public, max-age=31536000, immutable",
+        etag,
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
+        "referrer-policy": "no-referrer",
+      };
+
+      const rangeHeader = req.headers.get("range");
+      if (rangeHeader && rangeHeader.startsWith("bytes=")) {
+        const bagian = rangeHeader.slice("bytes=".length).split(",")[0].trim();
+        const [awalStr, akhirStr] = bagian.split("-");
+        let start = awalStr ? Number(awalStr) : 0;
+        let end = akhirStr ? Number(akhirStr) : total - 1;
+        if (!awalStr && akhirStr) {
+          const ekor = Number(akhirStr);
+          start = Number.isFinite(ekor) ? Math.max(0, total - ekor) : 0;
+          end = total - 1;
+        }
+        if (
+          !Number.isInteger(start) || !Number.isInteger(end) ||
+          start < 0 || start >= total || end < start
+        ) {
+          return new Response(null, {
+            status: 416,
+            headers: { "content-range": `bytes */${total}` },
+          });
+        }
+        end = Math.min(end, total - 1);
+        const potongan = data.subarray(start, end + 1);
+        return new Response(method === "HEAD" ? null : (potongan as unknown as BodyInit), {
+          status: 206,
+          headers: {
+            ...headerDasar,
+            "content-range": `bytes ${start}-${end}/${total}`,
+            "content-length": String(potongan.length),
+          },
+        });
+      }
+
       return new Response(method === "HEAD" ? null : (data as unknown as BodyInit), {
         status: 200,
         headers: {
-          "content-type": String(row.mime),
-          "content-length": String(data.length),
-          "cache-control": "public, max-age=31536000, immutable",
-          etag,
-          "x-content-type-options": "nosniff",
-          "content-security-policy": "default-src 'none'; sandbox",
-          "referrer-policy": "no-referrer",
+          ...headerDasar,
+          "content-length": String(total),
         },
       });
     }
 
-    /** Hapus media — hanya pemiliknya atau Developer Utama. */
+    /** Hapus media — hanya pemiliknya atau Developer Utama (aman: lewati bila masih dirujuk aktif). */
     if (method === "DELETE" && path.startsWith("/media/")) {
       const who = await identify(req);
       if (!who) return fail(401, "Login Google diperlukan");
-      const id = path.slice("/media/".length);
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-        return fail(404, "Media tidak ditemukan");
-      }
+      const id = ekstrakMediaId(path.slice("/media/".length));
+      if (!id) return fail(404, "Media tidak ditemukan");
       const found = await dbMedia(async (db) =>
-        await db`SELECT user_id FROM public.media WHERE id = ${id} LIMIT 1`);
+        await db`SELECT user_id, kind FROM public.media WHERE id = ${id} LIMIT 1`);
       const row = found[0];
       if (!row) return fail(404, "Media tidak ditemukan");
-      if (String(row.user_id) !== who.sub && !actorIsOwner(who)) {
+      const pemilikDev = actorIsOwner(who);
+      if (String(row.user_id) !== who.sub && !pemilikDev) {
         return fail(403, "Hanya pemilik media atau Developer Utama yang boleh menghapus");
+      }
+      const paksa = pemilikDev && q.get("paksa") === "1";
+      if (!paksa && (String(row.kind) === "qris" || await mediaMasihDirujuk(id))) {
+        return ok({ ok: true, id, skipped: true });
       }
       await dbMedia(async (db) => await db`DELETE FROM public.media WHERE id = ${id}`);
       return ok({ ok: true, id });
@@ -6039,31 +6659,18 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
 
     /* ------------------------------------------------------------------------ upload ---- */
     /**
-     * Jalur unggah **warisan untuk APK lama** (v2.48 ke bawah) — diteruskan ke layanan gambar
-     * publik, **bukan** disimpan di database.
-     *
-     * Kebijakan hibrida: avatar, bukti, dan QRIS masuk DB lewat `POST /media`; semua media lain
-     * (chat, gift, background, stiker) tetap di Imgur dengan catbox.moe sebagai cadangan.
-     *
-     * Bentuk permintaan/balasan sengaja dipertahankan: body JSON `{ data: <base64>, name }`
-     * dan balasan `{ url }`, supaya APK lama tidak rusak. `X-Jenis` boleh dikirim sebagai
-     * penanda; jenis DB ditolak 400 agar tidak ada yang tanpa sengaja menyimpan biner besar di
-     * Postgres.
+     * Jalur unggah warisan (`POST /upload`) — sekarang juga menyimpan langsung ke server sendiri
+     * (`public.media`), tidak lagi meneruskan ke Imgur atau catbox.moe.
      */
     if (path === "/upload" && method === "POST") {
       const who = await identify(req);
       if (!who) return fail(401, "Login Google diperlukan");
 
-      const jenis = String(req.headers.get("x-jenis") ?? "lain").trim().toLowerCase();
-      if (tujuanMedia(jenis) === "db" && MEDIA_JENIS.has(jenis)) {
-        return fail(
-          400,
-          `Jenis "${jenis}" harus diunggah ke POST /media (database), bukan /upload.`,
-        );
-      }
+      const jenisMentah = String(req.headers.get("x-jenis") ?? "lain").trim().toLowerCase();
+      const jenis = MEDIA_JENIS.has(jenisMentah) ? jenisMentah : "lain";
 
       const payload = await readBody();
-      const data = String(payload.data ?? "").replace(/^data:image\/\w+;base64,/, "");
+      const data = String(payload.data ?? "").replace(/^data:(?:image|video)\/[\w.+-]+;base64,/, "");
       if (!data) return fail(400, "Data gambar wajib");
       let bytes: Uint8Array;
       try {
@@ -6073,22 +6680,24 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       } catch {
         return fail(400, "Data gambar tidak sah");
       }
-      // Batas lama dipertahankan: cukup longgar untuk background terkompresi.
-      if (bytes.length > 8 * 1024 * 1024) return fail(413, "Gambar terlalu besar (maks 8 MB)");
+      const batas = MEDIA_BATAS_BYTE[jenis] ?? (10 * 1024 * 1024);
+      if (bytes.length === 0) return fail(400, "Berkas kosong");
+      if (bytes.length > batas) {
+        return fail(413, `Media terlalu besar (maks ${(batas / 1024 / 1024).toFixed(0)} MB)`);
+      }
 
       // Jenis berkas ditentukan dari ISI (magic bytes), bukan dari nama berkas kiriman klien.
-      // Tanpa ini, HTML/skrip bisa diunggah dengan nama "x.png" lalu disajikan dari layanan gambar.
-      const kepala6 = String.fromCharCode(...bytes.slice(0, 6));
-      const terdeteksi = mimeDariMagic(bytes) ??
-        (kepala6 === "GIF87a" || kepala6 === "GIF89a" ? "image/gif" : null);
-      if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP/GIF yang sah");
-      const aman = terdeteksi === "image/png" ? "png" : terdeteksi === "image/webp" ? "webp"
-        : terdeteksi === "image/gif" ? "gif" : "jpg";
-      const contentType = terdeteksi;
+      const terdeteksi = mimeDariMagic(bytes);
+      if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP/GIF atau video MP4 yang sah");
 
-      const url = await unggahKeLayananGambar(bytes, namaBerkasLuar(who.sub, aman), contentType);
-      if (!url) return fail(502, "Layanan gambar sedang tidak bisa dipakai. Coba lagi sebentar.");
-      return ok({ url });
+      const { lebar, tinggi } = dimensiGambar(bytes, terdeteksi);
+      try {
+        const { row } = await simpanMedia(who.sub, jenis, bytes, terdeteksi, lebar, tinggi);
+        return ok({ url: urlMedia(row.id, row.mime), id: row.id });
+      } catch (err) {
+        if (err instanceof GalatMedia) return fail(err.status, err.message);
+        throw err;
+      }
     }
 
     /* ------------------------------------------------------------------------ health ---- */
@@ -6311,9 +6920,14 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
             : {}),
         })
         : me.row;
-      // Foto di database yang digantikan ikut dihapus saat Simpan (foto imgur/catbox lama dibiarkan).
-      if (saved && payload.avatar_set === true) {
-        await hapusAvatarMediaLama(me.id.sub, me.row?.avatar_url, saved.avatar_url);
+      // Foto profil (termasuk GIF) & background (gambar/GIF/MP4) lama di server ikut dihapus saat Simpan berhasil.
+      if (saved) {
+        if (payload.avatar_set === true || payload.avatar_url !== undefined) {
+          await hapusAvatarMediaLama(me.id.sub, me.row?.avatar_url, saved.avatar_url);
+        }
+        if (payload.background_url !== undefined) {
+          await hapusBackgroundMediaLama(me.id.sub, me.row?.background_url, saved.background_url);
+        }
       }
       return ok(saved ? mapUser(saved) : null);
     }
@@ -8362,8 +8976,13 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       // memakai user_id, sehingga pengirim tidak pernah bisa menghapus pesannya sendiri —
       // permintaan selalu ditolak dan pesan tetap ada. Pemilik pesan adalah `from_id`.
       const filter = `inbox?id=eq.${enc(payload.id)}&from_id=eq.${enc(me.sub)}`;
-      const terhapus = await rows(filter, { method: "DELETE" });
+      // deno-lint-ignore no-explicit-any
+      const terhapus = await rows<any>(filter, { method: "DELETE", headers: REPR });
       if (!terhapus.length) return fail(403, "Hanya pesanmu sendiri yang bisa dihapus");
+      const mediaIds = terhapus.flatMap((r) => ekstrakSemuaMediaId(String(r?.body ?? "")));
+      if (mediaIds.length) {
+        void hapusMediaAman(mediaIds, { hanyaJenis: ["chat_pb", "feedback", "lain"] });
+      }
       return ok({ ok: true });
     }
 
@@ -8413,10 +9032,15 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       if (!akuPemilik && lawan !== me.sub) {
         // Sudah pasti miliknya: kunci percakapan selalu memuat id-nya sendiri.
       }
-      await rows(
-        `inbox?kind=in.(chat,feedback)&or=(and(user_id.eq.${enc(me.sub)},from_id.eq.${enc(lawan)}),and(user_id.eq.${enc(lawan)},from_id.eq.${enc(me.sub)}))`,
-        { method: "DELETE" },
-      );
+      const filterThread =
+        `inbox?kind=in.(chat,feedback)&or=(and(user_id.eq.${enc(me.sub)},from_id.eq.${enc(lawan)}),and(user_id.eq.${enc(lawan)},from_id.eq.${enc(me.sub)}))`;
+      // deno-lint-ignore no-explicit-any
+      const pesanLama = await rows<any>(`${filterThread}&select=body&limit=5000`).catch(() => []);
+      await rows(filterThread, { method: "DELETE" });
+      const mediaIds = pesanLama.flatMap((r) => ekstrakSemuaMediaId(String(r?.body ?? "")));
+      if (mediaIds.length) {
+        void hapusMediaAman(mediaIds, { hanyaJenis: ["chat_pb", "feedback", "lain"] });
+      }
       return ok({ ok: true, with: lawan });
     }
 
@@ -8466,6 +9090,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       if (!tujuan.length) return fail(404, "Pengguna tujuan tidak ditemukan");
       if (!(await idTeman(me.id.sub)).has(kepada)) return fail(403, "Tambahkan pengguna ini sebagai teman sebelum mengirim chat pribadi.");
 
+      const bodySimpan = normalisasiMediaDalamPesan(text);
       const masuk = await rows("inbox", {
         method: "POST",
         headers: REPR,
@@ -8474,7 +9099,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
           kind: "chat",
           thread_key: threadKey(me.id.sub, kepada),
           title: namaTampil(me.row),
-          body: text,
+          body: bodySimpan,
           from_id: me.id.sub,
           from_name: namaTampil(me.row),
           from_avatar: me.row?.avatar_url ?? "",
@@ -8594,9 +9219,10 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       if (fotoDalam(teks) === 0 && Array.isArray(payload.images)) {
         const urls = payload.images
           .map((u: unknown) => String(u))
-          .filter((u: string) => u.startsWith("http"));
+          .filter((u: string) => u.startsWith("http") || u.startsWith("/media/"));
         if (urls.length) isi = `#imgs ${urls.join("|")}\n${teks}`;
       }
+      isi = normalisasiMediaDalamPesan(isi);
 
       // Jejak teknis ditaruh di baris terpisah: terbaca Developer, tetapi tidak mengganggu isi.
       const jejak: string[] = [];
@@ -9052,21 +9678,26 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       // diperluas/dimatikan admin & Developer lewat pengaturan `chat_filter`; daftar dasar
       // selalu aktif.
       const saringan = await saringanChat();
-      if (saringan.enabled && !/^#stk https?:\/\/\S+$/.test(text) && cariKataKasarDengan(text, saringan.normal, saringan.pendek)) {
+      if (saringan.enabled && !/^#stk (?:https?:\/\/|\/media\/)\S+$/.test(text) && cariKataKasarDengan(text, saringan.normal, saringan.pendek)) {
         return fail(400, "Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
       }
 
+      const bodySimpan = normalisasiMediaDalamPesan(text);
       const inserted = await rows("global_messages", {
         method: "POST",
         headers: REPR,
         body: JSON.stringify({
           room_id: roomId,
           user_id: me.id.sub,
-          body: text,
+          body: bodySimpan,
           // Pengumuman bersifat satu arah: tidak bisa dibalas.
           reply_id: room.kind === "announcement" ? null : (payload.reply_id || null),
         }),
       });
+      // Pesan baru mendorong pesan lama keluar jendela 50 terbaru: sapu foto Chat Global yang sudah tak terlihat.
+      if (room.kind !== "announcement") {
+        void sapuMediaGlobalLuarJendela();
+      }
       // Hanya Pengumuman yang mengirim notifikasi; Chat Global tidak.
       if (room.kind === "announcement") {
         const siaran = kirimKeSemua(
@@ -9194,6 +9825,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
         } else {
           await rows(`global_messages?room_id=eq.${enc(roomId)}`, { method: "DELETE", headers: REPR });
         }
+        void sapuMediaGlobalLuarJendela(true);
         return ok({ ok: true, all: true, room: roomId });
       }
 
@@ -9215,6 +9847,11 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
         headers: REPR,
         body: JSON.stringify({ deleted_at: new Date().toISOString(), deleted_by: me.sub }),
       });
+      // Foto milik pesan global yang dihapus langsung dibuang dari server (stiker tetap aman).
+      const mediaPesan = ekstrakSemuaMediaId(String(target[0].body ?? ""));
+      if (mediaPesan.length) {
+        void hapusMediaAman(mediaPesan, { hanyaJenis: ["chat_global", "lain"] });
+      }
       return ok({ ok: true });
     }
 
@@ -9288,6 +9925,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       if (payload.hard === true) {
         await rows(`global_rooms?id=eq.${enc(id)}`, { method: "DELETE" });
         await turso?.hapusRoom(id);
+        void sapuMediaGlobalLuarJendela(true);
       } else {
         // Bawaan: nonaktifkan saja. Pesannya tetap tersimpan kalau nanti room dihidupkan lagi.
         await rows(`global_rooms?id=eq.${enc(id)}`, {
@@ -9372,6 +10010,14 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
         laporan["sessions"] = "dibersihkan (sesi Developer sendiri dipertahankan)";
       } catch (err) {
         laporan["sessions"] = (err as Error).message;
+      }
+      // Bersihkan media lampiran chat & masukan yang tidak lagi dirujuk.
+      try {
+        await dbMedia(async (db) =>
+          await db`DELETE FROM public.media WHERE kind IN ('chat_global', 'chat_pb', 'feedback')`);
+        laporan["media_chat"] = "dihapus";
+      } catch (err) {
+        laporan["media_chat"] = (err as Error).message;
       }
 
       return ok({ ok: true, tabel: laporan, akun_dipertahankan: true });
@@ -9502,11 +10148,28 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
           disabled_base: Array.isArray(f.disabled_base) ? f.disabled_base : [],
         };
       }
+      let ikonLama: string[] = [];
+      if (key === "avatar_icons") {
+        const prev = await rows("app_settings?select=value&key=eq.avatar_icons&limit=1").catch(() => []);
+        const prevItems = Array.isArray(prev[0]?.value?.items) ? prev[0].value.items : [];
+        // deno-lint-ignore no-explicit-any
+        ikonLama = prevItems.map((it: any) => String(it?.url ?? "")).filter(Boolean);
+      }
       await rows("app_settings?on_conflict=key", {
         method: "POST",
         headers: MERGE,
         body: JSON.stringify({ key, value, updated_at: new Date().toISOString() }),
       });
+      if (key === "avatar_icons" && ikonLama.length) {
+        const baruItems = Array.isArray((value as { items?: unknown[] })?.items)
+          ? (value as { items: Array<{ url?: string }> }).items
+          : [];
+        const idBaru = new Set(baruItems.map((it) => ekstrakMediaId(String(it?.url ?? ""))).filter(Boolean));
+        const dibuang = ikonLama.map((u) => ekstrakMediaId(u)).filter((id): id is string => !!id && !idBaru.has(id));
+        if (dibuang.length) {
+          void hapusMediaAman(dibuang, { hanyaJenis: ["ikon", "avatar", "lain"] });
+        }
+      }
       // Filter Chat Global dibaca dengan cache 30 detik — setelah diubah, buang cache supaya
       // perubahan langsung berlaku tanpa menunggu.
       if (key === "chat_filter") lupakanCacheSaringan();
@@ -10199,12 +10862,17 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       } else if (!baru) {
         mediaId = "";
       }
+      const sebelumnyaQris = await rows("app_settings?select=value&key=eq.premium_qris&limit=1").catch(() => []);
+      const mediaIdLama = ekstrakMediaId(String(sebelumnyaQris[0]?.value?.media_id ?? ""));
       const value = baru ? { payload: baru, ...(mediaId ? { media_id: mediaId } : {}) } : {};
       await rows("app_settings?on_conflict=key", {
         method: "POST",
         headers: MERGE,
         body: JSON.stringify({ key: "premium_qris", value, updated_at: new Date().toISOString() }),
       });
+      if (mediaIdLama && mediaIdLama !== mediaId.toLowerCase()) {
+        void hapusMediaAman([mediaIdLama], { hanyaJenis: ["qris"], izinkanQris: true });
+      }
       const cek = periksaQris(baru || QRIS_BAWAAN);
       const paketQris = await Promise.all(PREMIUM_PACKAGES.map(async (p) => ({
         id: p.id,
@@ -10526,6 +11194,18 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       const ids = (Array.isArray(payload.ids) ? payload.ids : [])
         .map((v: unknown) => String(v).trim()).filter(Boolean).slice(0, 600);
       if (!ids.length) return fail(400, "Pilih riwayat yang akan dihapus");
+      // Ambil bukti milik transaksi pending/otomatis yang akan dibuang agar medianya ikut bersih.
+      const buktiLama: string[] = [];
+      for (const id of ids) {
+        const [r] = await tursoWajib().sql([{
+          sql: "SELECT proof_url FROM premium_requests WHERE (id = ? OR checkout_id = ?) AND status IN ('pending', 'otomatis')",
+          args: [id, id],
+        }]);
+        // deno-lint-ignore no-explicit-any
+        for (const row of r as any[]) {
+          if (row?.proof_url) buktiLama.push(String(row.proof_url));
+        }
+      }
       await tursoWajib().sql([
         SKEMA_SEMBUNYI,
         ...ids.map((id: string) => ({ sql: "INSERT OR IGNORE INTO premium_hidden (id) VALUES (?)", args: [id] })),
@@ -10536,6 +11216,9 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
           args: [id, id],
         })),
       ]);
+      if (buktiLama.length) {
+        void hapusMediaAman(buktiLama, { hanyaJenis: ["bukti", "lain"] });
+      }
       return ok({ ok: true, deleted: ids.length });
     }
 

@@ -35,6 +35,14 @@ export interface ClanDeps {
   push?: (userId: string, judul: string, isi: string, data?: Record<string, string>) => Promise<void>;
   /** Tulis ulang URL gambar/stiker di badan pesan menjadi tautan proksi (opsional; tidak ada di tes). */
   proksikanGambar?: (body: string) => string;
+  /** Normalkan tautan media server sendiri menjadi path relatif `/media/<id>.<ext>`. */
+  normalisasiMediaUrl?: (url: string | null | undefined) => string;
+  /** Normalkan tautan media server sendiri di dalam badan pesan (`#imgs`/`#img`/`#stk`). */
+  normalisasiMediaDalamPesan?: (body: string) => string;
+  /** Hapus media lama yang tidak lagi dirujuk (logo/banner clan, foto chat clan). */
+  hapusMedia?: (urls: string[], jenis?: string[]) => Promise<void>;
+  /** Sapu foto Chat Clan di luar jendela tampil terbaru. */
+  sapuMediaClan?: () => Promise<void>;
   /** Apakah identitas ini Developer utama (Kyrstal tak terbatas). Opsional; kosong = bukan. */
   adalahDevUtama?: (u: Identitas) => boolean;
   /**

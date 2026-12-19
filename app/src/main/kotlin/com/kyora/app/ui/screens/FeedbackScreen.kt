@@ -99,6 +99,14 @@ fun FeedbackScreen(onBack: () -> Unit) {
     var pesan by remember { mutableStateOf<String?>(null) }
     var galat by remember { mutableStateOf(false) }
 
+    var layarAktif by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            layarAktif = false
+            if (gambar.isNotEmpty()) ImageUpload.hapusSemuaDiLatar(repo.cloud, gambar.toList())
+        }
+    }
+
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val sisaSlot = (ImageUpload.MAKS_GAMBAR - gambar.size).coerceAtLeast(0)
         val pilihan = uris.take(sisaSlot)
@@ -109,8 +117,10 @@ fun FeedbackScreen(onBack: () -> Unit) {
         pilihan.forEach { uri ->
             mengunggah++
             scope.launch {
-                val hasil = ImageUpload.upload(context, uri, repo.cloud)
-                hasil.onSuccess { gambar.add(it) }
+                val hasil = ImageUpload.upload(context, uri, repo.cloud, jenis = "feedback")
+                hasil.onSuccess { url ->
+                    if (layarAktif) gambar.add(url) else ImageUpload.hapusDiLatar(repo.cloud, url)
+                }
                     .onFailure {
                         galat = true
                         pesan = it.message ?: "Gagal mengunggah foto"
@@ -297,7 +307,10 @@ fun FeedbackScreen(onBack: () -> Unit) {
                                         .size(20.dp)
                                         .clip(RoundedCornerShape(7.dp))
                                         .background(com.kyora.app.ui.theme.KyoraSheetSurface.copy(alpha = .82f))
-                                        .clickable(enabled = !sibuk) { gambar.remove(url) },
+                                        .clickable(enabled = !sibuk) {
+                                            gambar.remove(url)
+                                            ImageUpload.hapusDiLatar(repo.cloud, url)
+                                        },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(

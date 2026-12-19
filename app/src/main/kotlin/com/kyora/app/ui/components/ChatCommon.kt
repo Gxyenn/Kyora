@@ -115,20 +115,42 @@ data class Lampiran(
     val percobaan: Int = 0,
 )
 
-/** Mengunggah setiap lampiran begitu dipilih. Membuang lampiran membatalkan unggahannya. */
+/**
+ * Mengunggah setiap lampiran begitu dipilih, dengan pembersihan pintar:
+ *  • Bila lampiran dibuang saat unggahan baru saja selesai, berkas di server langsung dihapus.
+ *  • Bila pengguna meninggalkan layar sebelum menekan Kirim, semua lampiran yang belum terkirim
+ *    otomatis ikut dihapus dari server.
+ */
 @Composable
-fun UnggahOtomatis(lampiran: SnapshotStateList<Lampiran>, cloud: KyoraCloud) {
+fun UnggahOtomatis(
+    lampiran: SnapshotStateList<Lampiran>,
+    cloud: KyoraCloud,
+    jenis: String = "lain",
+) {
     val context = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            val batal = lampiran.mapNotNull { it.url }
+            if (batal.isNotEmpty()) ImageUpload.hapusSemuaDiLatar(cloud, batal)
+        }
+    }
     lampiran.forEach { item ->
         key(item.uri, item.percobaan) {
             LaunchedEffect(Unit) {
-                fun ubah(aksi: (Lampiran) -> Lampiran) {
+                fun ubah(aksi: (Lampiran) -> Lampiran): Boolean {
                     val i = lampiran.indexOfFirst { it.uri == item.uri }
-                    if (i >= 0) lampiran[i] = aksi(lampiran[i])
+                    if (i < 0) return false
+                    lampiran[i] = aksi(lampiran[i])
+                    return true
                 }
                 if (item.url != null) return@LaunchedEffect
-                ImageUpload.upload(context, item.uri, cloud) { p -> ubah { it.copy(progres = p) } }
-                    .onSuccess { u -> ubah { it.copy(progres = 1f, selesai = true, url = u) } }
+                ImageUpload.upload(context, item.uri, cloud, jenis = jenis) { p -> ubah { it.copy(progres = p) } }
+                    .onSuccess { u ->
+                        // Jika lampiran sudah dibuang pengguna selagi unggahan berlangsung, langsung hapus di server.
+                        if (!ubah { it.copy(progres = 1f, selesai = true, url = u) }) {
+                            ImageUpload.hapusDiLatar(cloud, u)
+                        }
+                    }
                     .onFailure { e -> ubah { it.copy(error = e.message ?: "Gagal") } }
             }
         }
@@ -140,10 +162,27 @@ fun ulangiUnggah(lampiran: SnapshotStateList<Lampiran>, item: Lampiran) {
     if (i >= 0) lampiran[i] = lampiran[i].copy(error = null, progres = 0f, percobaan = item.percobaan + 1)
 }
 
-/** Ganti foto sebuah lampiran (hasil potong); [UnggahOtomatis] mengunggahnya lagi. */
-fun gantiLampiran(lampiran: SnapshotStateList<Lampiran>, item: Lampiran, uri: Uri) {
+/** Buang satu lampiran sebelum dikirim dan langsung hapus berkasnya dari server. */
+fun hapusLampiran(lampiran: SnapshotStateList<Lampiran>, item: Lampiran, cloud: KyoraCloud) {
+    lampiran.remove(item)
+    item.url?.let { ImageUpload.hapusDiLatar(cloud, it) }
+}
+
+/** Kosongkan seluruh lampiran batal kirim dan hapus berkasnya di server sekaligus. */
+fun bersihkanLampiran(lampiran: SnapshotStateList<Lampiran>, cloud: KyoraCloud) {
+    val urls = lampiran.mapNotNull { it.url }
+    lampiran.clear()
+    if (urls.isNotEmpty()) ImageUpload.hapusSemuaDiLatar(cloud, urls)
+}
+
+/** Ganti foto sebuah lampiran (hasil potong); berkas lama di server langsung dihapus, lalu [UnggahOtomatis] mengunggah yang baru. */
+fun gantiLampiran(lampiran: SnapshotStateList<Lampiran>, item: Lampiran, uri: Uri, cloud: KyoraCloud? = null) {
     val i = lampiran.indexOfFirst { it.uri == item.uri }
-    if (i >= 0) lampiran[i] = Lampiran(uri = uri, ukuran = java.io.File(uri.path.orEmpty()).length())
+    if (i >= 0) {
+        val urlLama = lampiran[i].url
+        lampiran[i] = Lampiran(uri = uri, ukuran = java.io.File(uri.path.orEmpty()).length())
+        if (cloud != null && urlLama != null) ImageUpload.hapusDiLatar(cloud, urlLama)
+    }
 }
 
 /**
