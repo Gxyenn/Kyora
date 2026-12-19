@@ -531,6 +531,8 @@ fun LevelChip(
     xpOverride: Long? = null,
     /** Tambahan ukuran ikon di atas ukuran huruf; dinaikkan di halaman profil agar badge besar. */
     ikonExtra: Float = 5.5f,
+    /** Bila diisi, chip digambar tepat setinggi ini (dipakai agar rata dengan badge lain di profil). */
+    tinggi: androidx.compose.ui.unit.Dp? = null,
 ) {
     LaunchedEffect(userId) { if (userId.isNotBlank()) XpStore.minta(userId) }
     val xp = xpOverride ?: XpStore[userId] ?: return
@@ -541,6 +543,7 @@ fun LevelChip(
     val bentuk = RoundedCornerShape(50)
     Row(
         modifier
+            .then(if (tinggi != null) Modifier.height(tinggi) else Modifier)
             .clip(bentuk)
             // Isian gelap berkilau dengan tepi logam sewarna tingkatnya.
             .background(

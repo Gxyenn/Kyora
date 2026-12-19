@@ -80,7 +80,7 @@ android {
         // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
         //
         versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 29203
-        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.92.3"
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.92.4"
 
         // Alamat server Kyora (VPS). Isi variabel KYORA_BACKEND_URL, contoh https://domain-kamu.com/functions/v1/kyora
         val backendUrl = (System.getenv("KYORA_BACKEND_URL")?.trim()?.trimEnd('/'))

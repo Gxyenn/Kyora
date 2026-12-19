@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -384,14 +385,15 @@ fun LencanaPeran(
                         TagDevBanner(
                             style = gayaTagDev(gaya),
                             teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
-                            fontSize = tinggiSeragam?.let { it.value - 7f } ?: ukuran,
+                            fontSize = tinggiSeragam?.let { it.value * 0.5f } ?: ukuran,
                             tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
+                            modifier = if (tinggiSeragam != null) Modifier.height(tinggiSeragam) else Modifier,
                         )
                     }
                 }
                 if (lencanaClan != null) {
                     Box(Modifier.align(Alignment.CenterVertically)) {
-                        com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = ukuran, tinggiPaksa = tinggiSeragam)
+                        com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = ukuran, tinggiPaksa = tinggiSeragam?.let { it / 0.8f })
                     }
                 }
                 if (lencanaTambahan != null) {

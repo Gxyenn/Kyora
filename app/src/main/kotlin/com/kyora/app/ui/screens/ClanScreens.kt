@@ -93,7 +93,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private enum class ClanAtasTab { BERANDA, JELAJAH, GACHA }
+private enum class ClanAtasTab { BERANDA, CLANKU, GACHA }
 
 /** Ubah timestamp ISO server menjadi kalimat relatif ("2 jam lalu"). */
 internal fun waktuRelatifIso(iso: String): String {
@@ -256,8 +256,8 @@ fun ClanHubScreen(
             if (myData?.clan != null) {
                 SegmentedTabClan(
                     items = listOf(
-                        ClanAtasTab.BERANDA.name to "Beranda",
-                        ClanAtasTab.JELAJAH.name to "Daftar Clan",
+                        ClanAtasTab.BERANDA.name to "Daftar Clan",
+                        ClanAtasTab.CLANKU.name to "Clan Saya",
                         ClanAtasTab.GACHA.name to "Gacha",
                     ),
                     selected = tab.name,
@@ -272,17 +272,9 @@ fun ClanHubScreen(
                 val aktif = myData
                 if (aktif?.clan != null) {
                     when (tab) {
-                        ClanAtasTab.BERANDA -> ClanSayaBeranda(
-                            api = api,
-                            myData = aktif,
-                            refreshKey = refreshKey,
-                            onOpenProfile = onOpenProfile,
-                            onOpenDetail = { detailClanId = it },
-                            onOpenKelola = { showKelola = true },
-                            onChanged = { refreshKey++ },
-                        )
-                        // Daftar semua clan tetap bisa dilihat walau sudah punya clan (tanpa tombol buat/gabung).
-                        ClanAtasTab.JELAJAH -> ClanBerandaTab(
+                        // Halaman pertama sama seperti saat belum punya clan (daftar clan),
+                        // hanya kartu "Buat clan" diganti kartu clan kita.
+                        ClanAtasTab.BERANDA -> ClanBerandaTab(
                             api = api,
                             myData = aktif,
                             myLoading = false,
@@ -291,6 +283,16 @@ fun ClanHubScreen(
                             onOpenClan = { cid -> detailClanId = cid },
                             onJoinedOrChanged = { refreshKey++ },
                             onOpenCreate = { showCreateDialog = true },
+                            onOpenClanKu = { tab = ClanAtasTab.CLANKU },
+                        )
+                        ClanAtasTab.CLANKU -> ClanSayaBeranda(
+                            api = api,
+                            myData = aktif,
+                            refreshKey = refreshKey,
+                            onOpenProfile = onOpenProfile,
+                            onOpenDetail = { detailClanId = it },
+                            onOpenKelola = { showKelola = true },
+                            onChanged = { refreshKey++ },
                         )
                         ClanAtasTab.GACHA -> ClanGachaTab(
                             api = api,
@@ -342,6 +344,7 @@ private fun ClanBerandaTab(
     onOpenClan: (String) -> Unit,
     onJoinedOrChanged: () -> Unit,
     onOpenCreate: () -> Unit,
+    onOpenClanKu: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -391,7 +394,8 @@ private fun ClanBerandaTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (punyaClan) {
-            // Tidak ada kartu onboarding untuk anggota clan.
+            // Anggota clan: kartu "Buat clan" berubah jadi kartu clan kita.
+            item { KartuClanKita(myData = myData!!, onOpen = onOpenClanKu) }
         } else if (myLoading) {
             item { ClanSkeletonList(1) }
         } else if (myError != null) {
@@ -489,6 +493,32 @@ private fun ClanBerandaTab(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun KartuClanKita(myData: ClanMeData, onOpen: () -> Unit) {
+    val clan = myData.clan ?: return
+    val bentuk = RoundedCornerShape(24.dp)
+    Column(
+        Modifier.fillMaxWidth().bannerKacaClan(bentuk).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Clan kita", color = KyoraForeground, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            TagBadgeGlow(clan.tag.uppercase(), KyoraPrimary)
+        }
+        Text(
+            "${clan.name} · Level ${clan.level} · ${clan.memberCount}/${clan.maxMembers} anggota",
+            color = KyoraForeground.copy(alpha = 0.78f),
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
+        TombolPilLebar(
+            label = "Buka clan kita",
+            ikon = ClanIcons.ClanCrestActive,
+            onClick = onOpen,
+        )
     }
 }
 

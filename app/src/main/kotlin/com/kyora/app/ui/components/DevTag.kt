@@ -477,7 +477,7 @@ fun TagDevBanner(
     val padUjung = tinggi * style.bentuk.padUjung
 
     Box(
-        modifier
+        modifier = modifier
             // Ruang kecil untuk permata di kedua ujung (hanya Developer).
             .padding(horizontal = if (dev) tinggi * 0.28f else 0.dp)
             .drawWithCache {
@@ -572,6 +572,7 @@ fun TagDevBanner(
                         }
                 }
             },
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier.padding(

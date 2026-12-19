@@ -568,13 +568,14 @@ private fun IdentityCard(
                     giveawayRank = giveawayRank,
                     rataTengah = true,
                     tampilkanSemuaLencana = true,
-                    tinggiSeragam = 26.dp,
+                    tinggiSeragam = 24.dp,
                     lencanaTambahan = {
-                        // Tinggi 26dp: ikon (12,5 + 8,5 = 21dp) + padding atas-bawah 2,5dp.
+                        // Tinggi dipaksa 24dp, sama dengan pita DEVELOPER dan medali clan.
                         com.kyora.app.ui.components.LevelChip(
                             userId = com.kyora.app.KyoraApplication.repo.myId,
                             fontSize = 12.5f,
-                            ikonExtra = 8.5f,
+                            ikonExtra = 6.5f,
+                            tinggi = 24.dp,
                         )
                     },
                 )
