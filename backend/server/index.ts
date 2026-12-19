@@ -1843,6 +1843,37 @@ async function lunasiOtomatis(amount: number): Promise<HasilLunasi> {
 /** Riwayat yang dihapus dari Panel Transaksi hanya disembunyikan: data bonus & peringkat tetap utuh. */
 const SKEMA_SEMBUNYI = { sql: "CREATE TABLE IF NOT EXISTS premium_hidden (id TEXT PRIMARY KEY)" };
 
+/**
+ * Id riwayat Premium yang sudah dihapus dari Panel Transaksi. Transaksi yang belum diputuskan
+ * (`pending`/`otomatis`) milik [userId] yang ikut terhapus itu dibuang sungguhan, supaya
+ * tidak terus tampil "Diproses" di sisi pengguna dan tidak memblokir pengajuan berikutnya.
+ * Riwayat yang sudah disetujui/ditolak hanya disembunyikan (data bonus & peringkat tetap utuh).
+ */
+async function riwayatTersembunyi(userId = ""): Promise<Set<string>> {
+  try {
+    const t = tursoWajib();
+    const [, sembunyi] = await t.sql([SKEMA_SEMBUNYI, { sql: "SELECT id FROM premium_hidden" }]);
+    const ids = new Set<string>(sembunyi.map((r) => String(r.id)));
+    if (userId && ids.size) {
+      const [belum] = await t.sql([{
+        sql: "SELECT id FROM premium_requests WHERE user_id = ? AND status IN ('pending', 'otomatis')",
+        args: [userId],
+      }]);
+      const basi = belum.map((r) => String(r.id)).filter((id) => ids.has(id));
+      if (basi.length) {
+        await t.sql(basi.map((id) => ({
+          sql: "DELETE FROM premium_requests WHERE id = ? AND status IN ('pending', 'otomatis')",
+          args: [id],
+        })));
+      }
+    }
+    return ids;
+  } catch (e) {
+    console.error("[kyora] baca riwayat tersembunyi gagal:", (e as Error).message);
+    return new Set();
+  }
+}
+
 function tursoWajib() {
   if (!turso) throw new Error("Gift dan transaksi Premium disimpan di sqld: isi KYORA_SQLD_URL dan KYORA_SQLD_TOKEN");
   return turso;
@@ -9628,25 +9659,27 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req);
       if (!who) return fail(401, "Login Google diperlukan");
       await susulanPremiumUntuk(who.sub);
+      // Riwayat yang sudah dihapus Developer dari Panel Transaksi ikut hilang di sisi pengguna.
+      const tersembunyi = await riwayatTersembunyi(who.sub);
       const prem = await sedangPremium(who.sub);
       // deno-lint-ignore no-explicit-any
       const userRow = (await rows<any>(
         `users?select=premium_started_at,premium_package&id=eq.${enc(who.sub)}&limit=1`,
       ))[0] ?? {};
       // deno-lint-ignore no-explicit-any
-      const riwayat = await rows<any>(
-        `premium_requests?select=id,package_name,amount,status,rejection_reason,created_at,decided_at&user_id=eq.${enc(who.sub)}&order=created_at.desc&limit=20`,
-      );
+      const riwayat = (await rows<any>(
+        `premium_requests?select=id,package_name,amount,status,rejection_reason,created_at,decided_at&user_id=eq.${enc(who.sub)}&order=created_at.desc&limit=40`,
+      )).filter((r) => !tersembunyi.has(String(r.id))).slice(0, 20);
       // Pengajuan manual (unggah bukti bayar) yang masih menunggu keputusan Developer Utama,
       // dan penolakan terakhir supaya pengguna tahu alasannya sebelum mengirim ulang.
       // deno-lint-ignore no-explicit-any
       const menunggu = (await rows<any>(
-        `premium_requests?select=id,package_id,package_name,amount,duration_days,proof_url,note,status,created_at&user_id=eq.${enc(who.sub)}&status=eq.pending&order=created_at.desc&limit=1`,
-      ))[0];
+        `premium_requests?select=id,package_id,package_name,amount,duration_days,proof_url,note,status,created_at&user_id=eq.${enc(who.sub)}&status=eq.pending&order=created_at.desc&limit=5`,
+      )).find((r) => !tersembunyi.has(String(r.id)));
       // deno-lint-ignore no-explicit-any
       const ditolakTerakhir = !menunggu ? (await rows<any>(
-        `premium_requests?select=id,package_name,amount,rejection_reason,decided_at&user_id=eq.${enc(who.sub)}&status=eq.rejected&order=decided_at.desc&limit=1`,
-      ))[0] : null;
+        `premium_requests?select=id,package_name,amount,rejection_reason,decided_at&user_id=eq.${enc(who.sub)}&status=eq.rejected&order=decided_at.desc&limit=5`,
+      )).find((r) => !tersembunyi.has(String(r.id))) : null;
       return ok({
         history: riwayat.map((r) => ({
           id: r.id,
@@ -10081,6 +10114,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       // Satu transaksi menunggu per pengguna. Diperiksa eksplisit (bukan hanya mengandalkan
       // indeks unik) supaya pengguna mendapat pesan yang jelas, bukan galat basis data.
+      await riwayatTersembunyi(who.sub); // buang transaksi tertunda yang sudah dihapus Developer
       const adaPending = await rows(
         `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
       );
@@ -10282,6 +10316,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await tursoWajib().sql([
         SKEMA_SEMBUNYI,
         ...ids.map((id: string) => ({ sql: "INSERT OR IGNORE INTO premium_hidden (id) VALUES (?)", args: [id] })),
+        // Transaksi yang belum diputuskan dibuang sungguhan, supaya tidak tampil "Diproses"
+        // di sisi pengguna. Yang sudah disetujui/ditolak hanya disembunyikan.
+        ...ids.map((id: string) => ({
+          sql: "DELETE FROM premium_requests WHERE id = ? AND status IN ('pending', 'otomatis')",
+          args: [id],
+        })),
       ]);
       return ok({ ok: true, deleted: ids.length });
     }
