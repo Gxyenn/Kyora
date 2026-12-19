@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -396,28 +397,33 @@ private fun ProfilIsi(
         }
 
         // ── Tab ─────────────────────────────────────────────────────────────────────────
+        val dimensProfil = com.kyora.app.ui.theme.LocalKyoraDimens.current
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50))
                 .background(PERMUKAAN_PROFIL)
-                .padding(5.dp),
+                .padding(if (dimensProfil.kompak) 4.dp else 5.dp),
         ) {
             listOf("Overview", "Komentar", "Riwayat").forEachIndexed { i, label ->
                 Box(
                     Modifier
                         .weight(1f)
+                        .heightIn(min = dimensProfil.tabTinggiMin)
                         .clip(RoundedCornerShape(50))
                         .then(if (tab == i) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush) else Modifier)
                         .clickable { tab = i }
-                        .padding(vertical = 10.dp),
+                        .padding(horizontal = 6.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         label,
                         color = if (tab == i) Color.White else KyoraMutedForeground,
-                        fontSize = 12.sp,
+                        fontSize = dimensProfil.tabFontSp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

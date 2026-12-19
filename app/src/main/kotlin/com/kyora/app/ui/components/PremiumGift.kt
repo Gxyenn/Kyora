@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -108,7 +111,14 @@ private fun ChipBonusXp(teks: String, modifier: Modifier = Modifier) {
     ) {
         Icon(KyoraIcons.Star, contentDescription = null, tint = KyoraTagTeks, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
-        Text(teks, color = KyoraTagTeks, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            teks,
+            color = KyoraTagTeks,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -129,11 +139,12 @@ fun TombolGift(
 ) {
     val sampai = KyoraApplication.repo.currentUser?.premiumUntil ?: 0L
     if (sampai <= System.currentTimeMillis()) return
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     if (penuh) {
         val bentuk = RoundedCornerShape(50)
         Row(
             modifier
-                .heightIn(min = 58.dp)
+                .heightIn(min = if (dimens.kompak) 54.dp else 58.dp)
                 .clip(bentuk)
                 .background(
                     Brush.horizontalGradient(
@@ -145,10 +156,17 @@ fun TombolGift(
                 .padding(start = 9.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IkonGift(40.dp)
-            Spacer(Modifier.width(12.dp))
+            IkonGift(if (dimens.kompak) 36.dp else 40.dp)
+            Spacer(Modifier.width(if (dimens.kompak) 10.dp else 12.dp))
             Column(Modifier.weight(1f)) {
-                Text(label, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(
+                    label,
+                    color = KyoraForeground,
+                    fontSize = if (dimens.kompak) 13.sp else 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (keterangan != null) {
                     Text(
                         keterangan,
@@ -172,12 +190,20 @@ fun TombolGift(
                 .clip(RoundedCornerShape(50))
                 .background(KyoraPrimary.copy(alpha = 0.16f))
                 .clickable { onClick() }
-                .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                .padding(start = 10.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(KyoraIcons.Gift, contentDescription = null, tint = KyoraTagTeks, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
-            Text(label, color = KyoraTagTeks, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Text(
+                label,
+                color = KyoraTagTeks,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -191,7 +217,8 @@ fun TeksKilau(teks: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
         label = "waktuKilauGift",
     )
-    val lebar = 260f
+    // Lebar sapuan kilau dalam `dp` yang dikonversi lewat density agar laju & lebarnya sama di semua DPI.
+    val lebar = with(androidx.compose.ui.platform.LocalDensity.current) { 100.dp.toPx() }
     val x = waktu * lebar * 2f
     Text(
         teks,
@@ -215,25 +242,36 @@ fun TeksKilau(teks: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
 /** Popup di atas Chat Global untuk gift yang sedang tidak terlihat di layar. */
 @Composable
 fun PopupGift(pengirim: String, status: StatusGift, keAtas: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     val bentuk = RoundedCornerShape(50)
     Row(
         modifier
+            .then(
+                if (dimens.lebarMaksChat != Dp.Unspecified) Modifier.widthIn(max = dimens.lebarMaksChat)
+                else Modifier,
+            )
             .clip(bentuk)
             .background(Color(0xF21A1426))
             .borderKilau(bentuk, 1.5.dp)
             .clickable(onClick = onClick)
-            .padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+            .padding(
+                start = 8.dp,
+                end = if (dimens.kompak) 12.dp else 14.dp,
+                top = if (dimens.kompak) 6.dp else 7.dp,
+                bottom = if (dimens.kompak) 6.dp else 7.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IkonGift(30.dp)
-        Spacer(Modifier.width(9.dp))
+        IkonGift(dimens.giftIkonBanner)
+        Spacer(Modifier.width(if (dimens.kompak) 8.dp else 9.dp))
         Column(Modifier.weight(1f, fill = false)) {
-            TeksKilau("$pengirim kirim Gift Premium", fontSize = 12.sp)
+            TeksKilau("$pengirim kirim Gift Premium", fontSize = if (dimens.kompak) 11.5.sp else 12.sp)
             Text(
                 "${status.days} hari · sisa ${status.slots - status.claimed} slot · ketuk untuk lihat ${if (keAtas) "↑" else "↓"}",
                 color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
+                fontSize = if (dimens.kompak) 10.sp else 10.5.sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -287,6 +325,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
     }
     val tunggu = ((bukaPada - sekarang + 999) / 1000).coerceAtLeast(0L)
 
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     val bentukKartu = RoundedCornerShape(22.dp)
     Column(
         modifier
@@ -294,19 +333,21 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             .clip(bentukKartu)
             .background(Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.34f), Color(0x33FFC53D), KyoraPrimary.copy(alpha = 0.10f))))
             .borderKilau(bentukKartu, 1.5.dp)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(dimens.giftPadKartu),
+        verticalArrangement = Arrangement.spacedBy(if (dimens.kompak) 10.dp else 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IkonGift(42.dp)
-            Spacer(Modifier.width(12.dp))
+            IkonGift(dimens.giftIkonKartu)
+            Spacer(Modifier.width(if (dimens.kompak) 10.dp else 12.dp))
             Column(Modifier.weight(1f)) {
-                TeksKilau("GIFT PREMIUM", fontSize = 12.sp)
+                TeksKilau("GIFT PREMIUM", fontSize = if (dimens.kompak) 11.sp else 12.sp)
                 Text(
                     if (s == null) "Memuat…" else "${s.days} hari untuk ${s.slots} orang",
                     color = KyoraForeground,
-                    fontSize = 14.sp,
+                    fontSize = if (dimens.kompak) 13.sp else 14.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -316,8 +357,8 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             Text(
                 s.pesan,
                 color = KyoraForeground,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = if (dimens.kompak) 13.sp else 14.sp,
+                lineHeight = if (dimens.kompak) 18.sp else 20.sp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -376,7 +417,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 46.dp)
+                    .heightIn(min = if (dimens.kompak) 42.dp else 46.dp)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraPrimaryBrush)
                     .clickable(enabled = !mengklaim && tunggu == 0L) {
@@ -392,13 +433,14 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                             repo.cloud.statusGift(id)
                             mengklaim = false
                         }
-                    },
+                    }
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!mengklaim) {
-                    Icon(KyoraIcons.Gift, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Icon(KyoraIcons.Gift, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(7.dp))
                 }
                 Text(
                     when {
@@ -407,8 +449,11 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                         else -> "Klaim Premium"
                     },
                     color = Color.White,
-                    fontSize = 13.sp,
+                    fontSize = if (dimens.kompak) 12.5.sp else 13.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -496,17 +541,21 @@ fun DialogGift(
     val sah = h in 1..batasHari && n in 1..GIFT_MAKS_ORANG && cukup
     val namaPotongan = if (langsung) "Potongan gift" else "Potongan giveaway"
 
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     Dialog(
         onDismissRequest = { if (!mengirim) onTutup() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Column(
             Modifier
-                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = if (dimens.kompak) 14.dp else 20.dp, vertical = 16.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .permukaanPopup()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                .padding(start = if (dimens.kompak) 16.dp else 20.dp, end = if (dimens.kompak) 16.dp else 20.dp, bottom = 20.dp),
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { KyoraDragHandle() }
 
@@ -701,22 +750,26 @@ private fun TombolPil(
 ) {
     Row(
         modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 46.dp)
             .clip(RoundedCornerShape(50))
             .background(latar.copy(alpha = if (enabled) latar.alpha else latar.alpha * 0.4f))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (ikon != null) {
-            Icon(ikon, contentDescription = null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(ikon, contentDescription = null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
         }
         Text(
             label,
             color = Color.White.copy(alpha = if (enabled) 1f else 0.5f),
-            fontSize = 13.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -738,12 +791,15 @@ private fun IsianAngka(
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 1.2.sp,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             pilihan.forEach { p ->
                 val aktif = nilai == "$p"
                 Box(
                     Modifier
-                        .widthIn(min = 46.dp)
+                        .weight(1f)
                         .height(38.dp)
                         .clip(RoundedCornerShape(50))
                         .then(
@@ -751,14 +807,16 @@ private fun IsianAngka(
                             else Modifier.background(Color(0x14FFFFFF)),
                         )
                         .clickable { onUbah("$p") }
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "$p",
                         color = if (aktif) Color.White else KyoraForeground,
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

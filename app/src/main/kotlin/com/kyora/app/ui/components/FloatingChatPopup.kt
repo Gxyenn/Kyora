@@ -184,18 +184,21 @@ fun FloatingChatPopupOverlay(
         val minOffsetX = -(maxW - bubblePx - with(density) { 28.dp.toPx() }).coerceAtLeast(0f)
         val minOffsetY = -(maxH - bubblePx - with(density) { (bottomClearance + 24.dp).toPx() }).coerceAtLeast(0f)
 
-        // Jendela dibuat sangat ringkas: ±44% tinggi layar (maks. 330dp) dan lebar maks. 252dp,
-        // serta tidak melewati ruang yang tersisa di atas bilah bawah.
+        val insetAtas = WindowInsets.systemBars.getTop(density).let { with(density) { it.toDp() } }
+        // Jendela adaptif terhadap lebar & tinggi layar nyata, menjaga ruang aman di atas
+        // navbar/Mini Player serta status bar.
+        val tinggiMaksTersedia = (maxHeight - bottomClearance - insetAtas - 28.dp).coerceAtLeast(220.dp)
         val tinggiJendela = (maxHeight * 0.62f)
-            .coerceAtMost(460.dp)
-            .coerceAtMost(maxHeight - bottomClearance - 48.dp)
+            .coerceAtMost(480.dp)
+            .coerceAtMost(tinggiMaksTersedia)
             .coerceAtLeast(220.dp)
-        val lebarJendela = (maxWidth - 24.dp).coerceAtMost(340.dp)
+        val lebarMaksPopup = if (maxWidth >= 600.dp) 380.dp else 356.dp
+        val lebarJendela = (maxWidth - 24.dp).coerceIn(260.dp, lebarMaksPopup)
 
         // Batas seret jendela: tetap di dalam layar (jangkar jendela = kanan-bawah).
         val minJendelaX = (-(maxW - with(density) { lebarJendela.toPx() } - with(density) { 24.dp.toPx() })).coerceAtMost(0f)
         val minJendelaY = (-(maxH - with(density) { tinggiJendela.toPx() } -
-            with(density) { (bottomClearance + 10.dp + 40.dp).toPx() })).coerceAtMost(0f)
+            with(density) { (bottomClearance + insetAtas + 18.dp).toPx() })).coerceAtMost(0f)
 
         // Gelembung kecil mengambang saat popup sedang tertutup.
         AnimatedVisibility(
@@ -493,12 +496,11 @@ private fun PopupChatHost(
             )
         }
 
-        // Seluruh UI di dalam popup ikut mengecil secara proporsional (ukuran, jarak, dan teks),
-        // sehingga tata letak aslinya tetap utuh dan tidak terpotong di jendela yang lebih kecil.
-        val d = LocalDensity.current
-        val skala = SKALA_UI_POPUP
+        // Token layout adaptif mengikuti lebar nyata jendela popup (dp), tanpa menimpa LocalDensity,
+        // sehingga ukuran bubble, avatar, lencana, dan kolom tulis tetap proporsional dan tajam.
+        val dimensPopup = remember(lebar) { com.kyora.app.ui.theme.hitungKyoraDimens(lebar) }
         CompositionLocalProvider(
-            LocalDensity provides Density(d.density * skala, d.fontScale),
+            com.kyora.app.ui.theme.LocalKyoraDimens provides dimensPopup,
             LocalChatDalamPopup provides true,
         ) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -533,9 +535,6 @@ private fun PopupChatHost(
         }
     }
 }
-
-/** Skala isi popup: 1 = UI chat di popup berukuran SAMA dengan layar chat penuh (tidak diperkecil). */
-private const val SKALA_UI_POPUP = 1f
 
 /** Lama ikon dibiarkan tampil tanpa disentuh sebelum menyembunyikan diri (ms). */
 private const val JEDA_IKON_OTOMATIS_MS = 8_000L

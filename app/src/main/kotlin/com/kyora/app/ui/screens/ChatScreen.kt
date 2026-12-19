@@ -56,6 +56,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.kyora.app.ui.theme.safeAreaHorizontal
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -520,11 +522,26 @@ fun ChatScreen(
         // Keyboard/panel muncul: ikut geser supaya pesan terbawah tidak tertutup.
         LaunchedEffect(geserDok) { if (geserDok > 0) { listState.scrollBy(geserDok.toFloat()); geserDok = 0 } }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+        val dalamPopup = com.kyora.app.ui.components.LocalChatDalamPopup.current
+        val padSamping = if (dalamPopup) 10.dp else dimens.chatPaddingH
+
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(if (dalamPopup) Modifier else Modifier.safeAreaHorizontal()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp + ruangDok),
+                modifier = Modifier
+                    .then(
+                        if (dimens.lebarMaksChat != androidx.compose.ui.unit.Dp.Unspecified) Modifier.widthIn(max = dimens.lebarMaksChat)
+                        else Modifier,
+                    )
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(start = padSamping, end = padSamping, top = 8.dp, bottom = 6.dp + ruangDok),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (pesan.isEmpty()) {
@@ -606,7 +623,7 @@ fun ChatScreen(
                 visible = pesan.isNotEmpty() && !diBawah,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = ruangDok + 6.dp),
+                    .padding(end = padSamping, bottom = ruangDok + 6.dp),
                 onClick = {
                     scope.launch {
                         if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
@@ -619,6 +636,10 @@ fun ChatScreen(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .then(
+                    if (dimens.lebarMaksChat != androidx.compose.ui.unit.Dp.Unspecified) Modifier.widthIn(max = dimens.lebarMaksChat)
+                    else Modifier,
+                )
                 .fillMaxWidth()
                 .onSizeChanged {
                     geserDok = if (tinggiDok > 0) it.height - tinggiDok else 0
@@ -631,7 +652,7 @@ fun ChatScreen(
                 // terbesar: keyboard saat terbuka, navbar saat tertutup.
                 .insetChatBawah(panelStiker.terbuka)
                 .ukurKolomTulis()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = if (dalamPopup) 8.dp else dimens.chatDokPaddingH, vertical = if (dalamPopup) 6.dp else dimens.chatDokPaddingV),
         ) {
         error?.let {
             Text(

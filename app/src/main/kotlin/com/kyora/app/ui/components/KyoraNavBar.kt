@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.kyora.app.ui.theme.cahayaLembut
+import com.kyora.app.ui.theme.safeAreaHorizontal
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -73,31 +75,40 @@ fun KyoraNavBar(
 ) {
     val tabs = KyoraTab.entries
     val safeIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val radiusDok = dimens.navBarTinggi / 2
 
     Box(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .safeAreaHorizontal()
+            .padding(horizontal = dimens.navBarPaddingH, vertical = dimens.navBarPaddingV),
+        contentAlignment = Alignment.Center,
     ) {
         // Warna solid #1C1A24 — tanpa kilau/blur kaca dan tanpa semburat ungu.
         Box(
             modifier = Modifier
+                .then(
+                    if (dimens.navBarMaksLebar != androidx.compose.ui.unit.Dp.Unspecified) {
+                        Modifier.widthIn(max = dimens.navBarMaksLebar)
+                    } else Modifier,
+                )
                 .fillMaxWidth()
-                .height(66.dp)
-                .clip(RoundedCornerShape(33.dp))
+                .height(dimens.navBarTinggi)
+                .clip(RoundedCornerShape(radiusDok))
                 .background(WarnaNavBar),
         ) {
             Row(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = if (dimens.kompak) 6.dp else 8.dp, vertical = if (dimens.kompak) 6.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, tab ->
                     val selected = index == safeIndex
                     val bobot by animateFloatAsState(
-                        targetValue = if (selected) 2.3f else 1f,
+                        targetValue = if (selected) dimens.navBarBobotAktif else 1f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMediumLow,
@@ -125,6 +136,7 @@ private fun NavBarItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     val haptic = LocalHapticFeedback.current
     val tint by animateColorAsState(
         targetValue = if (selected) Color.White else KyoraMutedForeground,
@@ -152,7 +164,8 @@ private fun NavBarItem(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
                 },
-            ),
+            )
+            .padding(horizontal = if (selected) (if (dimens.kompak) 6.dp else 8.dp) else 0.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -160,14 +173,14 @@ private fun NavBarItem(
             imageVector = tab.icon,
             contentDescription = if (selected) null else tab.title,
             tint = tint,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(dimens.navBarIkon),
         )
         if (selected) {
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(if (dimens.kompak) 5.dp else 7.dp))
             Text(
                 tab.title,
                 color = Color.White,
-                fontSize = 12.sp,
+                fontSize = dimens.navBarLabelSp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 softWrap = false,
@@ -177,5 +190,5 @@ private fun NavBarItem(
     }
 }
 
-/** Jarak aman di bawah konten supaya tidak tertutup navbar. */
+/** Jarak aman bawaan di bawah konten supaya tidak tertutup navbar (untuk layar yang juga memakai [com.kyora.app.ui.theme.ruangBawahNavbar]). */
 val NavBarReservedSpace = 104.dp

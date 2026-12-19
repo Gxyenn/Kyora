@@ -223,6 +223,9 @@ internal fun ClanChatTab(
         }
     }
 
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val dalamPopup = com.kyora.app.ui.components.LocalChatDalamPopup.current
+    val padSamping = if (dalamPopup) 10.dp else dimens.chatPaddingH
     val akuId = KyoraApplication.repo.myId
 
     /** Lompat ke pesan yang dibalas, lalu sorot sebentar supaya jelas. */
@@ -265,7 +268,7 @@ internal fun ClanChatTab(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
                     reverseLayout = true,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                    contentPadding = PaddingValues(start = padSamping, end = padSamping, top = 6.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // Daftar dari server berurutan terbaru → terlama (cocok dengan `reverseLayout`),
@@ -389,7 +392,10 @@ internal fun ClanChatTab(
             Modifier
                 .fillMaxWidth()
                 .insetChatBawah(panelStiker.terbuka)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(
+                    horizontal = if (dalamPopup) 8.dp else dimens.chatDokPaddingH,
+                    vertical = if (dalamPopup) 6.dp else dimens.chatDokPaddingV,
+                ),
         ) {
             galat?.let {
                 Text(it, color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.padding(bottom = 6.dp))

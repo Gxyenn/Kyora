@@ -72,6 +72,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.chatAksen
 import com.kyora.app.ui.theme.kyoraFieldStyle
+import com.kyora.app.ui.theme.safeAreaHorizontal
 
 /** Warna polos percakapan, dipakai tombol kirim dan tab room. */
 @Composable
@@ -132,14 +133,16 @@ fun ChatTopBar(
         repo.headerChatTersembunyi = sembunyi
     }
 
+    val dalamPopup = LocalChatDalamPopup.current
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     val dasar = Modifier
         .fillMaxWidth()
-        .statusBarsPadding()
-        .padding(horizontal = 10.dp, vertical = 4.dp)
+        .then(if (dalamPopup) Modifier else Modifier.statusBarsPadding().safeAreaHorizontal())
+        .padding(horizontal = if (dalamPopup) 8.dp else (dimens.chatPaddingH - 4.dp).coerceAtLeast(8.dp), vertical = 4.dp)
 
     if (tersembunyi) {
         Row(dasar, verticalAlignment = Alignment.CenterVertically) {
-            ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 32.dp)
+            ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 34.dp)
             Spacer(Modifier.weight(1f))
             TombolLipat("Tampilkan header", putar = 90f) { atur(false) }
         }
@@ -147,7 +150,7 @@ fun ChatTopBar(
     }
 
     Row(dasar, verticalAlignment = Alignment.CenterVertically) {
-        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
+        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = if (dalamPopup || dimens.kompak) 34.dp else 38.dp)
         Spacer(Modifier.width(8.dp))
         Row(
             Modifier
@@ -164,7 +167,7 @@ fun ChatTopBar(
                 Text(
                     judul,
                     color = KyoraForeground,
-                    fontSize = 15.sp,
+                    fontSize = if (dimens.kompak) 14.sp else 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -255,16 +258,17 @@ fun ChatKosong(judul: String, keterangan: String) {
  */
 @Composable
 fun ChatDock(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
     // Dock melayang seperti navbar: kapsul solid sedikit lebih terang dari kartu, bayangan
     // lembut (bukan garis tepi) supaya tampak mengapung di atas percakapan.
-    val bentuk = RoundedCornerShape(28.dp)
+    val bentuk = RoundedCornerShape(if (dimens.kompak) 24.dp else 28.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .shadow(14.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(bentuk)
             .background(Color(0xF71C1B26))
-            .padding(6.dp),
+            .padding(if (dimens.kompak) 5.dp else 6.dp),
         content = content,
     )
 }
@@ -306,7 +310,7 @@ fun ChatBalasBar(
             Text(
                 judul,
                 color = Color.White.copy(alpha = 0.9f),
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -342,31 +346,38 @@ fun ChatKolomTulis(
     /** `false` = sembunyikan tombol lampiran (mis. Chat Clan yang hanya teks). */
     tampilLampir: Boolean = true,
 ) {
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val ukuranTombol = dimens.chatTombolIkon
+    val jarakTombol = if (dimens.kompak) 5.dp else 6.dp
     // Satu panel membulat: lampiran, teks, dan tombol kirim menyatu di dalamnya.
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(0.dp),
+            .heightIn(min = ukuranTombol + 8.dp)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (tampilLampir) ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)
-        if (onStiker != null) {
-            Spacer(Modifier.width(6.dp))
-            ChatIconButton(KyoraIcons.Sticker, "Stiker", onStiker, ukuran = 40.dp)
+        if (tampilLampir) {
+            ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = ukuranTombol, aktif = bisaLampir)
         }
-        Spacer(Modifier.width(if (tampilLampir) 10.dp else 6.dp))
+        if (onStiker != null) {
+            Spacer(Modifier.width(jarakTombol))
+            ChatIconButton(KyoraIcons.Sticker, "Stiker", onStiker, ukuran = ukuranTombol)
+        }
+        Spacer(Modifier.width(if (tampilLampir) (if (dimens.kompak) 8.dp else 10.dp) else 6.dp))
         Box(
             Modifier
                 .weight(1f)
-                .heightIn(min = 40.dp)
-                .padding(horizontal = 2.dp, vertical = 10.dp),
+                .heightIn(min = ukuranTombol)
+                .padding(horizontal = 2.dp, vertical = 8.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
             if (nilai.isBlank()) {
                 Text(
                     petunjuk,
                     color = KyoraMutedForeground,
-                    fontSize = 13.sp,
+                    fontSize = dimens.chatInputSp,
+                    lineHeight = dimens.chatInputLineHeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -374,7 +385,7 @@ fun ChatKolomTulis(
             BasicTextField(
                 value = nilai,
                 onValueChange = onUbah,
-                textStyle = kyoraFieldStyle(KyoraForeground, 13.sp),
+                textStyle = kyoraFieldStyle(KyoraForeground, dimens.chatInputSp, dimens.chatInputLineHeight),
                 cursorBrush = SolidColor(chatAksen()),
                 maxLines = 5,
                 modifier = Modifier
@@ -384,7 +395,7 @@ fun ChatKolomTulis(
                     .onFocusChanged { if (it.isFocused) onFokusTeks() },
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(if (dimens.kompak) 6.dp else 8.dp))
         // Tombol kirim "meloncat" begitu pesannya siap.
         val skala by animateFloatAsState(
             if (bisaKirim) 1f else 0.94f,
@@ -397,7 +408,7 @@ fun ChatKolomTulis(
         )
         Box(
             Modifier
-                .size(40.dp)
+                .size(ukuranTombol)
                 .graphicsLayer {
                     scaleX = skala
                     scaleY = skala
@@ -411,18 +422,20 @@ fun ChatKolomTulis(
             contentAlignment = Alignment.Center,
         ) {
             when {
-                mengirim -> KyoraFaceLoadingRing(size = 28.dp)
+                mengirim -> KyoraFaceLoadingRing(size = ukuranTombol * 0.7f)
                 jeda > 0 -> Text(
                     "$jeda",
                     color = KyoraMutedForeground,
-                    fontSize = 13.sp,
+                    fontSize = if (dimens.kompak) 12.sp else 13.sp,
                     fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 else -> Icon(
                     KyoraIcons.Send,
                     contentDescription = "Kirim",
                     tint = if (bisaKirim) Color.White else KyoraMutedForeground,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(ukuranTombol * 0.48f),
                 )
             }
         }
@@ -477,7 +490,9 @@ fun Modifier.insetChatBawah(panelStiker: Boolean = false): Modifier {
     // Mini Player kini duduk DI ATAS kolom tulis (lihat MainActivity), jadi kolom tulis tidak lagi
     // menyisakan ruang untuknya: ia langsung menempel di atas keyboard/navbar.
     // Saat panel stiker terbuka, panel itulah yang menempati tempat keyboard.
-    return this.padding(bottom = if (panelStiker) nav else maxOf(ime, nav))
+    return this
+        .safeAreaHorizontal()
+        .padding(bottom = if (panelStiker) nav else maxOf(ime, nav))
 }
 
 
@@ -597,9 +612,12 @@ fun rememberPanelStiker(): PanelStikerState {
         }
     }
     BackHandler(enabled = terbuka) { terbuka = false }
+    val tinggiLayarDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val tinggiPanelMaks = (tinggiLayarDp * 0.40f).coerceIn(180f, 320f)
+    val tinggiPanel = tinggiKeyboard.coerceIn(180f, tinggiPanelMaks).dp
     return PanelStikerState(
         terbuka = terbuka,
-        tinggi = tinggiKeyboard.dp,
+        tinggi = tinggiPanel,
         fokus = fokus,
         alih = {
             if (terbuka) {

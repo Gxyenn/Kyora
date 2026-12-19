@@ -870,7 +870,8 @@ private fun CommentItem(
     suka: SukaAksi? = null,
     modifier: Modifier = Modifier,
 ) {
-    val avatarSize = if (compact) 46.dp else 54.dp
+    val dimens = com.kyora.app.ui.theme.LocalKyoraDimens.current
+    val avatarSize = if (compact) (dimens.chatAvatar - 4.dp) else dimens.chatAvatar
 
     // Sorotan: kartu berdenyut lembut beberapa saat setelah digulir ke sini.
     val denyut by rememberInfiniteTransition(label = "sorotKomentar").animateFloat(
@@ -939,7 +940,7 @@ private fun CommentItem(
                         role = comment.author.role,
                         // Label kustom apa adanya; lencana DEVELOPER khusus pemilik asli.
                         tag = comment.author.tag,
-                        fontSize = if (compact) 16f else 17f,
+                        fontSize = if (compact) (dimens.chatUsernameSp - 1f) else dimens.chatUsernameSp,
                         isOwner = comment.author.isOwner,
                         devTagStyle = comment.author.devTagStyle,
                         adminTagStyle = comment.author.adminTagStyle,

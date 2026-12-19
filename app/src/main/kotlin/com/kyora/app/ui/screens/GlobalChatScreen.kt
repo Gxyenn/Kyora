@@ -46,9 +46,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.kyora.app.ui.components.insetChatBawah
 import com.kyora.app.ui.components.ukurKolomTulis
+import com.kyora.app.ui.theme.LocalKyoraDimens
+import com.kyora.app.ui.theme.safeAreaHorizontal
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -522,11 +525,22 @@ fun GlobalChatScreen(
     ) {
         // Bagian atas hanya pilihan room (Pengumuman / Chat), tanpa judul dan avatar.
         val dalamPopup = com.kyora.app.ui.components.LocalChatDalamPopup.current
-        Row(
+        val dimens = LocalKyoraDimens.current
+        val padSamping = if (dalamPopup) 10.dp else dimens.chatPaddingH
+        Box(
             Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .then(if (dalamPopup) Modifier else Modifier.statusBarsPadding().safeAreaHorizontal()),
+            contentAlignment = Alignment.Center,
+        ) {
+        Row(
+            Modifier
+                .then(
+                    if (dimens.lebarMaksChat != androidx.compose.ui.unit.Dp.Unspecified) Modifier.widthIn(max = dimens.lebarMaksChat)
+                    else Modifier,
+                )
+                .fillMaxWidth()
+                .padding(horizontal = padSamping, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -539,14 +553,15 @@ fun GlobalChatScreen(
                     .weight(1f)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraCard)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(if (dimens.kompak) 3.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (dimens.kompak) 3.dp else 4.dp),
             ) {
                 rooms.forEach { r ->
                     val aktif = r.id == roomId && !tabClan
                     Row(
                         Modifier
                             .weight(1f)
+                            .heightIn(min = dimens.tabTinggiMin)
                             .clip(RoundedCornerShape(50))
                             .then(if (aktif) Modifier.background(gradienChat()) else Modifier)
                             .clickable {
@@ -561,31 +576,38 @@ fun GlobalChatScreen(
                                     cooldown = 0
                                 }
                             }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                            .padding(horizontal = if (dimens.kompak) 6.dp else 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             r.name,
                             color = if (aktif) Color.White else KyoraMutedForeground,
-                            fontSize = 12.sp,
+                            fontSize = dimens.tabFontSp,
                             fontWeight = if (aktif) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (r.unread > 0) {
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
                             Box(
                                 Modifier
+                                    .heightIn(min = 16.dp)
+                                    .widthIn(min = 16.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(KyoraRose)
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     if (r.unread > 9) "9+" else "${r.unread}",
                                     color = Color.White,
-                                    fontSize = 8.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -595,6 +617,7 @@ fun GlobalChatScreen(
                     Row(
                         Modifier
                             .weight(1f)
+                            .heightIn(min = dimens.tabTinggiMin)
                             .clip(RoundedCornerShape(50))
                             .then(if (tabClan) Modifier.background(gradienChat()) else Modifier)
                             .clickable {
@@ -607,16 +630,18 @@ fun GlobalChatScreen(
                                     lampiran.clear()
                                 }
                             }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                            .padding(horizontal = if (dimens.kompak) 6.dp else 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             "Clan",
                             color = if (tabClan) Color.White else KyoraMutedForeground,
-                            fontSize = 12.sp,
+                            fontSize = dimens.tabFontSp,
                             fontWeight = if (tabClan) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -627,6 +652,7 @@ fun GlobalChatScreen(
                     KyoraIcons.DeleteSweep, "Hapus semua pesan room ini", { bersihkanRoom = true }, ukuran = 34.dp,
                 )
             }
+        }
         }
 
         // Tab Clan: isi chat clan menggantikan percakapan room di bawah pilihan tab.
@@ -688,11 +714,22 @@ fun GlobalChatScreen(
         // Keyboard/panel muncul: ikut geser supaya pesan terbawah tidak tertutup.
         LaunchedEffect(geserDok) { if (geserDok > 0) { listState.scrollBy(geserDok.toFloat()); geserDok = 0 } }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(if (dalamPopup) Modifier else Modifier.safeAreaHorizontal()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp + ruangDok),
+                modifier = Modifier
+                    .then(
+                        if (dimens.lebarMaksChat != androidx.compose.ui.unit.Dp.Unspecified) Modifier.widthIn(max = dimens.lebarMaksChat)
+                        else Modifier,
+                    )
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(start = padSamping, end = padSamping, top = 6.dp, bottom = 10.dp + ruangDok),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (tampil.isEmpty()) {
@@ -812,7 +849,7 @@ fun GlobalChatScreen(
                     pengirim = sasaran.author.displayName,
                     status = st,
                     keAtas = tampil.indexOf(sasaran) < listState.firstVisibleItemIndex,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = padSamping, vertical = 6.dp),
                 ) { bukaKutipan(sasaran.id) }
             }
 
@@ -820,7 +857,7 @@ fun GlobalChatScreen(
                 visible = pesan.isNotEmpty() && !diBawah,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = ruangDok + 6.dp),
+                    .padding(end = padSamping, bottom = ruangDok + 6.dp),
                 onClick = {
                     scope.launch {
                         if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
@@ -833,6 +870,10 @@ fun GlobalChatScreen(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .then(
+                    if (dimens.lebarMaksChat != androidx.compose.ui.unit.Dp.Unspecified) Modifier.widthIn(max = dimens.lebarMaksChat)
+                    else Modifier,
+                )
                 .fillMaxWidth()
                 .onSizeChanged {
                     geserDok = if (tinggiDok > 0) it.height - tinggiDok else 0
@@ -840,7 +881,7 @@ fun GlobalChatScreen(
                 }
                 .insetChatBawah(panelStiker.terbuka)
                 .ukurKolomTulis()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = if (dalamPopup) 8.dp else dimens.chatDokPaddingH, vertical = if (dalamPopup) 6.dp else dimens.chatDokPaddingV),
         ) {
         galat?.let {
             Text(
@@ -1139,6 +1180,7 @@ private fun PengumumanItem(
     onOpenProfile: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val dimens = LocalKyoraDimens.current
     val bentuk = RoundedCornerShape(16.dp)
     Row(
         Modifier
@@ -1153,14 +1195,23 @@ private fun PengumumanItem(
                 .fillMaxHeight()
                 .background(KyoraAccent),
         )
-        Column(Modifier.weight(1f).padding(start = 13.dp, end = 13.dp, top = 12.dp, bottom = 14.dp)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(
+                    start = if (dimens.kompak) 11.dp else 13.dp,
+                    end = if (dimens.kompak) 11.dp else 13.dp,
+                    top = 12.dp,
+                    bottom = 14.dp,
+                ),
+        ) {
             // ── Kepala: pengumum ──
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clickable { onOpenProfile() }) {
                     UserAvatar(
                         pesan.author.avatarUrl,
                         pesan.author.displayName,
-                        size = 44.dp,
+                        size = dimens.chatAvatar,
                         userId = pesan.author.id,
                         frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                             pesan.author.id,
@@ -1176,7 +1227,7 @@ private fun PengumumanItem(
                             pesan.author.isOwner, pesan.author.role, pesan.author.tag,
                             pesan.author.devTagStyle, pesan.author.adminTagStyle, pesan.author.id,
                         ),
-                        fontSize = 13f,
+                        fontSize = dimens.chatUsernameSp,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(KyoraIcons.Campaign, contentDescription = null, tint = KyoraAccent, modifier = Modifier.size(11.dp))
@@ -1187,7 +1238,7 @@ private fun PengumumanItem(
                                 if (pesan.createdAt > 0) append(" · ").append(waktuRingkas(pesan.createdAt))
                             },
                             color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
+                            fontSize = dimens.chatWaktuSp,
                         )
                     }
                 }
@@ -1220,7 +1271,7 @@ private fun PengumumanItem(
                 }
                 if (isi.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
-                    Text(isi, color = KyoraForeground, fontSize = 14.sp, lineHeight = 21.sp)
+                    Text(isi, color = KyoraForeground, fontSize = dimens.chatBodySp, lineHeight = dimens.chatBodyLineHeight)
                 }
                 if (pesan.images.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
@@ -1230,7 +1281,7 @@ private fun PengumumanItem(
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 240.dp)
+                            .heightIn(max = if (dimens.kompak) 200.dp else 240.dp)
                             .clip(RoundedCornerShape(12.dp)),
                     )
                 }
