@@ -499,27 +499,8 @@ private fun ClanBerandaTab(
 @Composable
 private fun KartuClanKita(myData: ClanMeData, onOpen: () -> Unit) {
     val clan = myData.clan ?: return
-    val bentuk = RoundedCornerShape(24.dp)
-    Column(
-        Modifier.fillMaxWidth().bannerKacaClan(bentuk).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Clan kita", color = KyoraForeground, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            TagBadgeGlow(clan.tag.uppercase(), KyoraPrimary)
-        }
-        Text(
-            "${clan.name} · Level ${clan.level} · ${clan.memberCount}/${clan.maxMembers} anggota",
-            color = KyoraForeground.copy(alpha = 0.78f),
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-        )
-        TombolPilLebar(
-            label = "Buka clan kita",
-            ikon = ClanIcons.ClanCrestActive,
-            onClick = onOpen,
-        )
-    }
+    // Banner clan yang dimasuki; diketuk = buka halaman Clan Saya.
+    BannerClanProfil(clan = clan, level = clan.level, onClick = onOpen)
 }
 
 @Composable
@@ -637,11 +618,9 @@ private fun KartuClanBrowse(
                 .clip(RoundedCornerShape(50))
                 .background((if (milikku) KyoraPrimary else badge.second).copy(alpha = 0.16f))
                 .kyoraClickable {
-                    when {
-                        milikku || penuh -> onClick()
-                        clan.joinPolicy == "open" && bisaGabung -> onJoin()
-                        else -> onClick()
-                    }
+                    // Lencana status hanya penanda: mengetuknya membuka detail clan (gabung lewat
+                    // tombol di halaman detail), tidak lagi langsung bergabung.
+                    onClick()
                 }
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
