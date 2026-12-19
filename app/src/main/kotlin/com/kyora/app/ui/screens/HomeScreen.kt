@@ -870,15 +870,17 @@ private fun ChatTicker(
                 .fillMaxWidth()
                 .liquidKaca(bentukKartu)
                 .clickable { onOpenChat() }
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Tanpa clip di sekeliling avatar: bingkainya harus tampil utuh.
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                UserAvatar(chat.author, size = 36.dp)
+            // Bingkai avatar menggambar lebih besar dari fotonya. Foto dibuat kecil di dalam
+            // kotak yang lapang supaya bingkai selalu utuh dan tidak menabrak tepi kartu.
+            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                UserAvatar(chat.author, size = 30.dp)
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
+                // Baris 1: penanda ruang. Kecil dan tenang, tanpa lencana yang berebut tempat.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier
@@ -888,54 +890,44 @@ private fun ChatTicker(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "Chat Global",
-                        color = KyoraForeground,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    com.kyora.app.ui.components.LencanaPeran(
-                        isOwner = author.isOwner,
-                        role = author.role,
-                        tag = author.tag,
-                        devTagStyle = author.devTagStyle,
-                        adminTagStyle = author.adminTagStyle,
-                        fontSize = 6.5f,
-                        userId = author.id,
-                        levelRank = author.levelRank,
-                        donorRank = author.donorRank,
-                        giveawayRank = author.giveawayRank,
+                        color = KyoraPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp,
                     )
                 }
                 Spacer(Modifier.height(3.dp))
+                // Baris 2: pengirim. Baris 3: isi pesan.
+                Text(
+                    author.displayName,
+                    color = KyoraForeground,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(1.dp))
                 if (!chat.deleted && com.kyora.app.data.idGift(chat.body) != null) {
-                    com.kyora.app.ui.components.TeksKilau("🎁 ${author.displayName} mengirim Gift Premium", fontSize = 11.sp)
+                    com.kyora.app.ui.components.TeksKilau("🎁 Mengirim Gift Premium", fontSize = 11.sp)
                 } else Text(
-                    // Pengirim dan isi pesan digabung dalam satu baris keterangan: ringkas dan
-                    // tetap terbaca. Pesan gambar tampil sebagai "mengirim foto".
-                    buildString {
-                        append(author.displayName)
-                        append(" · ")
-                        append(
-                            when {
-                                chat.deleted -> "Pesan dihapus"
-                                chat.sticker.isNotEmpty() -> "Mengirim stiker"
-                                chat.images.isNotEmpty() -> "Mengirim foto"
-                                else -> com.kyora.app.data.censorImageBody(chat.body)
-                            },
-                        )
+                    when {
+                        chat.deleted -> "Pesan dihapus"
+                        chat.sticker.isNotEmpty() -> "Mengirim stiker"
+                        chat.images.isNotEmpty() -> "Mengirim foto"
+                        else -> com.kyora.app.data.censorImageBody(chat.body)
                     },
                     color = KyoraMutedForeground,
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             Icon(
                 KyoraIcons.ChevronRight,
                 contentDescription = null,
                 tint = KyoraMutedForeground,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
