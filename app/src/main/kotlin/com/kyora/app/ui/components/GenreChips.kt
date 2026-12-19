@@ -199,7 +199,7 @@ fun GenreBottomSheet(
                         maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(com.kyora.app.ui.theme.KyoraSecondary.copy(alpha = 0.75f))
+                            .background(com.kyora.app.ui.theme.KyoraSecondary)
                             .clickable { onGenre(g) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
