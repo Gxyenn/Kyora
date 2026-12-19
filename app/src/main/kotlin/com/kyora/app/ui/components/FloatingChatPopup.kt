@@ -188,12 +188,12 @@ fun FloatingChatPopupOverlay(
         // Jendela adaptif terhadap lebar & tinggi layar nyata, menjaga ruang aman di atas
         // navbar/Mini Player serta status bar.
         val tinggiMaksTersedia = (maxHeight - bottomClearance - insetAtas - 28.dp).coerceAtLeast(220.dp)
-        val tinggiJendela = (maxHeight * 0.62f)
-            .coerceAtMost(480.dp)
+        val tinggiJendela = (maxHeight * 0.46f)
+            .coerceAtMost(360.dp)
             .coerceAtMost(tinggiMaksTersedia)
-            .coerceAtLeast(220.dp)
-        val lebarMaksPopup = if (maxWidth >= 600.dp) 380.dp else 356.dp
-        val lebarJendela = (maxWidth - 24.dp).coerceIn(260.dp, lebarMaksPopup)
+            .coerceAtLeast(200.dp)
+        val lebarMaksPopup = if (maxWidth >= 600.dp) 330.dp else 300.dp
+        val lebarJendela = (maxWidth - 24.dp).coerceIn(240.dp, lebarMaksPopup)
 
         // Batas seret jendela: tetap di dalam layar (jangkar jendela = kanan-bawah).
         val minJendelaX = (-(maxW - with(density) { lebarJendela.toPx() } - with(density) { 24.dp.toPx() })).coerceAtMost(0f)
