@@ -248,9 +248,9 @@ Deno.test("Fase 1: batalkan permintaan dan transfer leader mengirim push", async
     rpcFn: (name) => { rpcName = name; return Promise.resolve({ ok: true, status: "cancelled" }); },
   })));
   assert(r !== null);
-  // Permintaan bergabung sudah ditiadakan: rute lama menjawab 410 dan tidak memanggil RPC.
-  assertEquals(r.status, 410);
-  assertEquals(rpcName, "");
+  // Persetujuan bergabung aktif lagi: membatalkan permintaan memanggil RPC pembatalan.
+  assertEquals(r.status, 200);
+  assertEquals(rpcName, "kyora_clan_cancel_request");
 
   let pushKe = "";
   const deps = buatDeps({
@@ -691,4 +691,179 @@ Deno.test("Fase 6: config publik & riwayat gacha membawa nama item", async () =>
   const h = (await rHist.json()).data.items[0];
   assertEquals(h.item_name, "Emblem Biru Senja");
   assertEquals(h.icon, "perisai");
+});
+
+const CLAN_ID = "00000000-0000-0000-0000-000000000001";
+const REQ_ID = "00000000-0000-0000-0000-000000000009";
+const sayaU1 = { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" };
+
+/** Konteks untuk GET pencarian blacklist: path tanpa query, kata kunci lewat `q`. */
+const konteksCari = (kata: string, deps: ClanDeps) => ({
+  req: new Request(`http://x/clan/${CLAN_ID}/blacklist/search?q=${encodeURIComponent(kata)}`),
+  path: `/clan/${CLAN_ID}/blacklist/search`,
+  method: "GET",
+  q: new URLSearchParams({ q: kata }),
+  deps,
+});
+
+Deno.test("Persetujuan: ajukan gabung memanggil RPC, pesan > 200 ditolak", async () => {
+  let rpc = "";
+  let payload: Record<string, unknown> = {};
+  const r = await tanganiRuteClan(konteks(`/clan/${CLAN_ID}/request`, "POST", buatDeps({
+    user: sayaU1,
+    body: { message: "Mau gabung" },
+    rpcFn: (name, p) => { rpc = name; payload = p; return Promise.resolve({ ok: true, request_id: REQ_ID, status: "pending" }); },
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  assertEquals(rpc, "kyora_clan_request");
+  assertEquals(payload.p_actor, "u1");
+  assertEquals(payload.p_clan_id, CLAN_ID);
+
+  const panjang = await tanganiRuteClan(konteks(`/clan/${CLAN_ID}/request`, "POST", buatDeps({
+    user: sayaU1,
+    body: { message: "x".repeat(201) },
+  })));
+  assert(panjang !== null);
+  assertEquals(panjang.status, 400);
+});
+
+Deno.test("Persetujuan: daftar permintaan butuh izin review_requests (member ditolak, officer boleh)", async () => {
+  const baris = [{ id: REQ_ID, user_id: "u9", message: "", status: "pending", created_at: "2027-01-01T00:00:00Z" }];
+  const rowsFn = (peran: string) => (p: string) => {
+    if (p.startsWith("clan_members?")) return Promise.resolve([{ role: peran }]);
+    if (p.startsWith("clan_join_requests?")) return Promise.resolve(baris);
+    return Promise.resolve([]);
+  };
+  const member = await tanganiRuteClan(konteks(`/clan/${CLAN_ID}/requests`, "GET", buatDeps({ user: sayaU1, rowsFn: rowsFn("member") })));
+  assert(member !== null);
+  assertEquals(member.status, 403);
+
+  const officer = await tanganiRuteClan(konteks(`/clan/${CLAN_ID}/requests`, "GET", buatDeps({ user: sayaU1, rowsFn: rowsFn("officer") })));
+  assert(officer !== null);
+  assertEquals(officer.status, 200);
+  const json = await officer.json();
+  assertEquals(json.data.items.length, 1);
+  assertEquals(json.data.items[0].id, REQ_ID);
+});
+
+Deno.test("Persetujuan: setujui/tolak meneruskan approve ke RPC dan galat RPC dibalas apa adanya", async () => {
+  let payload: Record<string, unknown> = {};
+  const setuju = await tanganiRuteClan(konteks(`/clan/${CLAN_ID}/requests/${REQ_ID}/decide`, "POST", buatDeps({
+    user: sayaU1,
+    body: { approve: true },
+    rpcFn: (_n, p) => { payload = p; return Promise.resolve({ ok: true, status: "approved", user_id: "u9" }); },
+  })));
+  assert(setuju !== null);
+  assertEquals(setuju.status, 200);
+  assertEquals(payload.p_approve, true);
+  assertEquals(payload.p_request_id, REQ_ID);
+
+  const tolak = await tanganiRuteClan(konteks(`/clan/${CLAN_ID}/requests/${REQ_ID}/decide`, "POST", buatDeps({
+    user: sayaU1,
+    body: {},
+    rpcFn: (_n, p) => { payload = p; return Promise.resolve({ ok: true, status: "rejected", user_id: "u9" }); },
+  })));
+  assert(tolak !== null);
+  assertEquals(payload.p_approve, false);
+
+  const ditolakServer = await tanganiRuteClan(konteks(`/clan/${CLAN_ID}/requests/${REQ_ID}/decide`, "POST", buatDeps({
+    user: sayaU1,
+    body: { approve: true },
+    rpcFn: () => Promise.resolve({ ok: false, status: 403, error: "Kamu tidak punya izin memproses permintaan bergabung." }),
+  })));
+  assert(ditolakServer !== null);
+  assertEquals(ditolakServer.status, 403);
+});
+
+Deno.test("Persetujuan: tipe keanggotaan approval diterima validasi", async () => {
+  const { validasiTipeKeanggotaan } = await import("./validation.ts");
+  assertEquals(validasiTipeKeanggotaan("approval"), "approval");
+  assertEquals(validasiTipeKeanggotaan("public"), "public");
+  assertEquals(validasiTipeKeanggotaan("invite_only"), "invite_only");
+  let galat = false;
+  try { validasiTipeKeanggotaan("semua"); } catch { galat = true; }
+  assert(galat);
+});
+
+Deno.test("Blacklist: cari user lewat username/ID, tandai status dan hormati peringkat", async () => {
+  const dipanggil: string[] = [];
+  const rowsFn = (peranku: string) => (p: string) => {
+    dipanggil.push(p);
+    if (p.startsWith("clan_members?select=role")) return Promise.resolve([{ role: peranku }]);
+    if (p.startsWith("users?")) {
+      return Promise.resolve([
+        { id: "u1", name: "Saya", username: "saya", avatar_url: "" },
+        { id: "u2", name: "Budi", username: "budi", avatar_url: "" },
+        { id: "u3", name: "Wakil", username: "budiwakil", avatar_url: "" },
+        { id: "u4", name: "Hitam", username: "budihitam", avatar_url: "" },
+        { id: "u5", name: "Pemimpin", username: "budilead", avatar_url: "" },
+      ]);
+    }
+    if (p.startsWith("clan_members?select=user_id,role")) {
+      return Promise.resolve([{ user_id: "u3", role: "vice" }, { user_id: "u5", role: "leader" }]);
+    }
+    if (p.startsWith("clan_blacklist?")) return Promise.resolve([{ user_id: "u4" }]);
+    return Promise.resolve([]);
+  };
+
+  const r = await tanganiRuteClan(konteksCari("@budi", buatDeps({ user: sayaU1, rowsFn: rowsFn("admiral") })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  const items = (await r.json()).data.items;
+  // Diri sendiri tidak muncul; kecocokan username persis ("budi") di urutan pertama.
+  assertEquals(items.map((i: { user_id: string }) => i.user_id)[0], "u2");
+  assert(!items.some((i: { user_id: string }) => i.user_id === "u1"));
+  const per = (id: string) => items.find((i: { user_id: string }) => i.user_id === id);
+  assertEquals(per("u2").can_blacklist, true); // bukan anggota
+  assertEquals(per("u3").can_blacklist, false); // Vice di atas Admiral
+  assertEquals(per("u4").blacklisted, true);
+  assertEquals(per("u4").can_blacklist, false);
+  assertEquals(per("u5").can_blacklist, false); // Leader tidak bisa
+  // Kata kunci dibersihkan dari karakter filter (tanda '@' dibuang).
+  const pathUsers = dipanggil.find((p) => p.startsWith("users?")) ?? "";
+  assert(pathUsers.includes("username.ilike.*budi*"), pathUsers);
+  assert(!pathUsers.includes("%40"), pathUsers);
+});
+
+Deno.test("Blacklist: cari user butuh izin kick_member, minimal 2 huruf, dan karakter filter dibuang", async () => {
+  const member = await tanganiRuteClan(konteksCari("budi", buatDeps({
+    user: sayaU1,
+    rowsFn: (p) => p.startsWith("clan_members?") ? Promise.resolve([{ role: "member" }]) : Promise.resolve([]),
+  })));
+  assert(member !== null);
+  assertEquals(member.status, 403);
+
+  let userDicari = false;
+  const pendek = await tanganiRuteClan(konteksCari("b", buatDeps({
+    user: sayaU1,
+    rowsFn: (p) => {
+      if (p.startsWith("users?")) userDicari = true;
+      return p.startsWith("clan_members?") ? Promise.resolve([{ role: "officer" }]) : Promise.resolve([]);
+    },
+  })));
+  assert(pendek !== null);
+  assertEquals(pendek.status, 200);
+  assertEquals((await pendek.json()).data.items.length, 0);
+  assertEquals(userDicari, false);
+
+  // Upaya menyelipkan filter lewat tanda kurung/koma dibersihkan sebelum masuk query.
+  let pathUsers = "";
+  await tanganiRuteClan(konteksCari("a),id.neq.x,(b", buatDeps({
+    user: sayaU1,
+    rowsFn: (p) => {
+      if (p.startsWith("users?")) pathUsers = p;
+      return p.startsWith("clan_members?") ? Promise.resolve([{ role: "officer" }]) : Promise.resolve([]);
+    },
+  })));
+  assert(pathUsers.includes("username.ilike.*aid.neq.xb*"), pathUsers);
+  assert(!pathUsers.includes("neq.x,"), pathUsers);
+});
+
+Deno.test("Migrasi persetujuan: tipe approval kembali, request aktif, blacklist membatalkan permintaan", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20270129_kyora_clan_persetujuan_dipulihkan.sql", import.meta.url));
+  assert(sql.includes("CHECK (membership_type IN ('public', 'approval', 'invite_only'))"));
+  assert(!sql.includes("sudah ditiadakan"));
+  assert(sql.includes("kyora_clan_is_blacklisted(p_clan_id, v_req.user_id)"));
+  assert(/UPDATE public\.clan_join_requests SET status = 'cancelled'[\s\S]*?status = 'pending'/.test(sql));
 });

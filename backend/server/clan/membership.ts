@@ -2,7 +2,7 @@
  *  Kyora · Clan · modul membership (join, leave, kick, role, transfer, request, invite)
  */
 import { dilarang, keBalasan, tidakDitemukan, tidakValid } from "./errors.ts";
-import { punyaIzin, roleSah } from "./permission.ts";
+import { bisaKelolaTarget, punyaIzin, roleSah } from "./permission.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
 import {
   cekRpcOk,
@@ -20,15 +20,6 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
   const { req, path, method, q, deps } = k;
 
   try {
-    // Permintaan bergabung sudah ditiadakan: clan hanya Terbuka atau Undangan (tanpa persetujuan).
-    if (
-      /^\/clan\/requests\/[^/]+\/cancel$/.test(path) ||
-      /^\/clan\/[^/]+\/request$/.test(path) ||
-      /^\/clan\/[^/]+\/requests(\/[^/]+\/decide)?$/.test(path)
-    ) {
-      return deps.fail(410, "Permintaan bergabung sudah ditiadakan. Gabung langsung bila clan terbuka, atau minta diundang.");
-    }
-
     // GET /clan/invite-candidates — teman yang belum punya clan untuk diundang
     if (path === "/clan/invite-candidates" && method === "GET") {
       const me = await deps.identify(req);
@@ -235,6 +226,70 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
         "Gagal keluar dari clan.",
       );
       return deps.ok({ ok: true, clan_id: clanId });
+    }
+
+    // GET /clan/:id/blacklist/search?q= — cari pengguna (username, nama, atau ID) untuk diblacklist
+    const matchBlSearch = path.match(/^\/clan\/([^/]+)\/blacklist\/search$/);
+    if (matchBlSearch && method === "GET") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchBlSearch[1], "ID clan");
+      const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
+      const peranku = mem.length ? mem[0].role : null;
+      if (!roleSah(peranku) || !punyaIzin(peranku, "kick_member")) {
+        throw dilarang("Kamu tidak punya izin mencari pengguna untuk blacklist.");
+      }
+
+      // Karakter yang punya arti di filter PostgREST dibuang agar kata kunci tak bisa menyelipkan filter lain.
+      const kata = (q.get("q") ?? "").trim().replace(/^@/, "").replace(/[(),*:"\\%]/g, "").slice(0, 40);
+      if (kata.length < 2) return deps.ok({ items: [] });
+
+      const ditemukan = await deps.rows(
+        `users?select=id,name,username,avatar_url&or=(id.eq.${enc(kata)},username.ilike.*${enc(kata)}*,name.ilike.*${enc(kata)}*)&limit=15`,
+      );
+      const rendah = kata.toLowerCase();
+      // deno-lint-ignore no-explicit-any
+      const kandidat = ditemukan.filter((u: any) => String(u.id) !== me.sub);
+      if (!kandidat.length) return deps.ok({ items: [] });
+
+      // deno-lint-ignore no-explicit-any
+      const daftarId = kandidat.map((u: any) => enc(String(u.id))).join(",");
+      const [anggota, terblokir] = await Promise.all([
+        deps.rows(`clan_members?select=user_id,role&clan_id=eq.${enc(clanId)}&user_id=in.(${daftarId})&limit=20`),
+        deps.rows(`clan_blacklist?select=user_id&clan_id=eq.${enc(clanId)}&user_id=in.(${daftarId})&limit=20`),
+      ]);
+      // deno-lint-ignore no-explicit-any
+      const peranDi = new Map<string, string>(anggota.map((a: any) => [String(a.user_id), String(a.role)]));
+      // deno-lint-ignore no-explicit-any
+      const daftarHitam = new Set<string>(terblokir.map((b: any) => String(b.user_id)));
+
+      // deno-lint-ignore no-explicit-any
+      const skor = (u: any) => {
+        const uname = String(u.username ?? "").toLowerCase();
+        if (String(u.id) === kata || uname === rendah) return 0;
+        if (uname.startsWith(rendah)) return 1;
+        return 2;
+      };
+      const items = kandidat
+        // deno-lint-ignore no-explicit-any
+        .sort((a: any, b: any) => skor(a) - skor(b))
+        // deno-lint-ignore no-explicit-any
+        .map((u: any) => {
+          const id = String(u.id);
+          const peran = peranDi.get(id) ?? null;
+          const sudah = daftarHitam.has(id);
+          const bisa = !sudah && (peran === null || (roleSah(peran) && peran !== "leader" && bisaKelolaTarget(peranku, peran)));
+          return {
+            user_id: id,
+            name: String(u.name ?? "Pengguna"),
+            username: u.username ? String(u.username) : null,
+            avatar_url: String(u.avatar_url ?? ""),
+            role: peran,
+            blacklisted: sudah,
+            can_blacklist: bisa,
+          };
+        });
+      return deps.ok({ items });
     }
 
     // GET /clan/:id/blacklist — daftar user yang diblacklist dari clan (Leader/Officer)

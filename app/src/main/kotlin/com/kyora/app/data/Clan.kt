@@ -294,6 +294,7 @@ data class ClanJoinRequestItem(
     val message: String,
     val status: String,
     val createdAt: String,
+    val username: String? = null,
 )
 
 data class ClanInviteItem(
@@ -337,6 +338,19 @@ data class ClanDailyRewardStatus(
     val targetMet: Boolean = true,
     /** Sisa detik sampai anggota baru boleh klaim (24 jam sejak bergabung); 0 = boleh. */
     val claimWaitSeconds: Long = 0,
+)
+
+/** Hasil cari pengguna (ID / username / nama) untuk diblacklist dari clan. */
+data class ClanUserSearchItem(
+    val userId: String,
+    val name: String,
+    val username: String?,
+    val avatarUrl: String,
+    /** Role di clan ini bila dia anggota; null bila bukan anggota. */
+    val role: String?,
+    val blacklisted: Boolean,
+    /** Sudah memperhitungkan peringkat pelaku (tak bisa memblacklist yang setara/lebih tinggi). */
+    val canBlacklist: Boolean,
 )
 
 /** Satu pengguna yang diblacklist dari clan. */
@@ -999,6 +1013,23 @@ class ClanApi(private val cloud: KyoraCloud) {
         Unit
     }
 
+    suspend fun searchUsersForBlacklist(clanId: String, query: String): Result<List<ClanUserSearchItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/blacklist/search?q=${enc(query)}").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanUserSearchItem(
+                userId = o.optString("user_id"),
+                name = o.optString("name", "Pengguna"),
+                username = o.optString("username").ifBlank { null },
+                avatarUrl = o.optString("avatar_url"),
+                role = o.optString("role").ifBlank { null },
+                blacklisted = o.optBoolean("blacklisted", false),
+                canBlacklist = o.optBoolean("can_blacklist", false),
+            )
+        }
+    }
+
     suspend fun getBlacklist(clanId: String): Result<List<ClanBlacklistItem>> = runCatching {
         val data = cloud.clanCall("GET", "/clan/$clanId/blacklist").getJSONObject("data")
         val arr = data.optJSONArray("items") ?: JSONArray()
@@ -1061,6 +1092,7 @@ class ClanApi(private val cloud: KyoraCloud) {
                 message = o.optString("message"),
                 status = o.optString("status"),
                 createdAt = o.optString("created_at"),
+                username = o.optString("username").ifBlank { null },
             )
         }
     }

@@ -54,6 +54,7 @@ import com.kyora.app.data.ClanInviteCandidate
 import com.kyora.app.data.ClanJoinRequestItem
 import com.kyora.app.data.ClanMeData
 import com.kyora.app.data.ClanMemberItem
+import com.kyora.app.data.ClanUserSearchItem
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.KyoraAlertDialog
 import com.kyora.app.ui.components.RuangBawah
@@ -74,11 +75,12 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class TabKelola { BADGE, AKTIVITAS, PROFIL, JOIN, ROLE, TINJAUAN, UNDANG, BLACKLIST, LAINNYA }
+private enum class TabKelola { BADGE, AKTIVITAS, PROFIL, JOIN, PERSETUJUAN, ROLE, TINJAUAN, UNDANG, BLACKLIST, LAINNYA }
 
 /**
  * Halaman Kelola Clan sebagai tab (bukan popup). Tab yang tampil mengikuti izin peran:
- * Badge (semua), Profil & Join (edit_clan), Role (change_role), Undang (invite_member), Lainnya (semua).
+ * Badge (semua), Profil & Join (edit_clan), Persetujuan (review_requests), Role (change_role),
+ * Undang (invite_member), Blacklist (kick_member), Lainnya (semua).
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -102,6 +104,7 @@ internal fun KelolaClanTab(
         add(TabKelola.AKTIVITAS to "Aktivitas")
         if (perms.contains("edit_clan")) add(TabKelola.PROFIL to "Profil")
         if (perms.contains("edit_clan") || perms.contains("edit_settings")) add(TabKelola.JOIN to "Join")
+        if (perms.contains("review_requests")) add(TabKelola.PERSETUJUAN to "Persetujuan")
         if (perms.contains("change_role")) add(TabKelola.ROLE to "Role")
         if (role == "leader") add(TabKelola.TINJAUAN to "Tinjauan")
         if (perms.contains("invite_member")) add(TabKelola.UNDANG to "Undang")
@@ -151,6 +154,7 @@ internal fun KelolaClanTab(
                     if (perms.contains("edit_settings")) KelolaKebijakan(api, myData, onChanged)
                     if (perms.contains("edit_clan")) KelolaMinLevel(api, myData, onChanged)
                 }
+                TabKelola.PERSETUJUAN -> KelolaPersetujuan(api, clan.id, onChanged)
                 TabKelola.ROLE -> KelolaRole(api, myData, onChanged)
                 TabKelola.TINJAUAN -> KelolaTinjauanKick(api, clan.id, onChanged)
                 TabKelola.UNDANG -> KelolaUndang(api, clan.id, onChanged)
@@ -502,10 +506,13 @@ private fun KelolaKebijakan(api: ClanApi, myData: ClanMeData, onChanged: () -> U
     val scope = rememberCoroutineScope()
     val clan = myData.clan ?: return
     var pilihan by remember(clan.id) { mutableStateOf(clan.joinPolicy) }
-    val opsi = listOf("open" to "Terbuka", "invite" to "Undangan")
+    val opsi = listOf(
+        Triple("open", "Terbuka", "Langsung gabung"),
+        Triple("approval", "Persetujuan", "Pengurus menyetujui"),
+        Triple("invite", "Undangan", "Hanya lewat undangan"),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Pilih siapa yang bisa bergabung ke clan.", color = KyoraMutedForeground, fontSize = 13.5.sp)
-        opsi.forEach { (k, label) ->
+        opsi.forEach { (k, label, sub) ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (pilihan == k) KyoraPrimary.copy(alpha = 0.18f) else ClanKaca).kyoraClickable { pilihan = k }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -514,21 +521,19 @@ private fun KelolaKebijakan(api: ClanApi, myData: ClanMeData, onChanged: () -> U
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(label, color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        when (k) {
-                            "open" -> "Siapa saja bisa langsung gabung"
-                            else -> "Hanya lewat undangan, tanpa persetujuan — yang diundang cukup menerima"
-                        },
-                        color = KyoraMutedForeground, fontSize = 12.5.sp,
-                    )
+                    Text(sub, color = KyoraMutedForeground, fontSize = 12.5.sp)
                 }
             }
         }
-        TombolKecil("Simpan Kebijakan", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
-            val membership = if (pilihan == "invite") "invite_only" else "public"
+        TombolKecil("Simpan", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
+            val membership = when (pilihan) {
+                "invite" -> "invite_only"
+                "approval" -> "approval"
+                else -> "public"
+            }
             scope.launch {
                 api.updateClan(clan.id, membershipType = membership)
-                    .onSuccess { Toast.makeText(ctx, "Kebijakan join diperbarui", Toast.LENGTH_SHORT).show(); onChanged() }
+                    .onSuccess { Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show(); onChanged() }
                     .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
             }
         }
@@ -648,10 +653,9 @@ private fun KelolaTinjauanKick(api: ClanApi, clanId: String, onChanged: () -> Un
         loading = false
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Permintaan kick dari Officer menunggu persetujuan Leader.", color = KyoraMutedForeground, fontSize = 13.sp)
         when {
             loading -> Text("Memuat daftar permintaan...", color = KyoraMutedForeground, fontSize = 13.5.sp)
-            items.isEmpty() -> Text("Tidak ada permintaan kick yang menunggu tinjauan.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            items.isEmpty() -> Text("Tidak ada permintaan kick.", color = KyoraMutedForeground, fontSize = 13.5.sp)
             else -> items.forEach { r ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -685,26 +689,136 @@ private fun KelolaTinjauanKick(api: ClanApi, clanId: String, onChanged: () -> Un
 }
 
 @Composable
+private fun KelolaPersetujuan(api: ClanApi, clanId: String, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(true) }
+    var items by remember { mutableStateOf<List<ClanJoinRequestItem>>(emptyList()) }
+    var reload by remember { mutableIntStateOf(0) }
+    var sibuk by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(clanId, reload) {
+        loading = true
+        api.getRequests(clanId).onSuccess { items = it }
+        loading = false
+    }
+    fun proses(r: ClanJoinRequestItem, setuju: Boolean) {
+        if (sibuk != null) return
+        sibuk = r.id
+        scope.launch {
+            api.decideRequest(clanId, r.id, setuju)
+                .onSuccess {
+                    Toast.makeText(ctx, if (setuju) "${r.name} diterima" else "Ditolak", Toast.LENGTH_SHORT).show()
+                    reload++
+                    if (setuju) onChanged()
+                }
+                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show(); reload++ }
+            sibuk = null
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            loading && items.isEmpty() -> Text("Memuat...", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            items.isEmpty() -> Text("Tidak ada permintaan.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            else -> items.forEach { r ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        UserAvatar(name = r.name, avatarUrl = r.avatarUrl, size = 38.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.name, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(r.username?.let { "@$it" }, waktuRelatifIso(r.createdAt)).joinToString(" · "),
+                                color = KyoraMutedForeground,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (r.message.isNotBlank()) {
+                        Text(r.message, color = KyoraForeground, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TombolKecil("Tolak", KyoraSecondary, KyoraForeground, Modifier.weight(1f)) { proses(r, false) }
+                        TombolKecil("Setujui", ClanUnguPenuh, Color.White, Modifier.weight(1f)) { proses(r, true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun KelolaBlacklist(api: ClanApi, clanId: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var items by remember { mutableStateOf<List<com.kyora.app.data.ClanBlacklistItem>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
+    var kata by remember { mutableStateOf("") }
+    var hasil by remember { mutableStateOf<List<ClanUserSearchItem>>(emptyList()) }
+    var mencari by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf<ClanUserSearchItem?>(null) }
+    val kataBersih = kata.trim().removePrefix("@")
+
     LaunchedEffect(clanId, reload) {
         loading = true
         api.getBlacklist(clanId).onSuccess { items = it }
         loading = false
     }
+    // Cari otomatis setelah berhenti mengetik; hasil ikut disegarkan setelah blacklist berubah.
+    LaunchedEffect(kataBersih, reload) {
+        if (kataBersih.length < 2) { hasil = emptyList(); mencari = false; return@LaunchedEffect }
+        mencari = true
+        delay(350)
+        api.searchUsersForBlacklist(clanId, kataBersih).onSuccess { hasil = it }.onFailure { hasil = emptyList() }
+        mencari = false
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "Pengguna di blacklist tidak bisa bergabung ke clan ini (langsung maupun lewat undangan) sampai blacklist dicabut. Untuk memblacklist, buka anggota lalu pilih Blacklist.",
-            color = KyoraMutedForeground,
-            fontSize = 13.sp,
+        OutlinedTextField(
+            value = kata,
+            onValueChange = { kata = it.take(40) },
+            label = { Text("Cari ID atau username") },
+            colors = warnaKolomPopup(),
+            shape = RoundedCornerShape(18.dp),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
         )
+        if (kataBersih.length >= 2) {
+            when {
+                mencari && hasil.isEmpty() -> Text("Mencari...", color = KyoraMutedForeground, fontSize = 13.5.sp)
+                hasil.isEmpty() -> Text("Tidak ditemukan.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+                else -> hasil.forEach { u ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        UserAvatar(name = u.name, avatarUrl = u.avatarUrl, size = 38.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(u.name, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(u.username?.let { "@$it" }, u.role?.let { labelRoleClan(it) }).joinToString(" · ").ifBlank { u.userId },
+                                color = KyoraMutedForeground,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        when {
+                            u.blacklisted -> Text("Diblacklist", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            u.canBlacklist -> TombolKecil("Blacklist", KyoraDestructive, Color.White) { target = u }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+        if (items.isNotEmpty() || loading) {
+            Text("BLACKLIST", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp, modifier = Modifier.padding(top = 6.dp))
+        }
         when {
-            loading -> Text("Memuat blacklist...", color = KyoraMutedForeground, fontSize = 13.5.sp)
-            items.isEmpty() -> Text("Blacklist kosong.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            loading && items.isEmpty() -> Text("Memuat...", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            items.isEmpty() && kataBersih.length < 2 -> Text("Blacklist kosong.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            items.isEmpty() -> Unit
             else -> items.forEach { b ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     UserAvatar(name = b.name, avatarUrl = b.avatarUrl, size = 38.dp)
@@ -727,6 +841,26 @@ private fun KelolaBlacklist(api: ClanApi, clanId: String) {
                 }
             }
         }
+    }
+
+    target?.let { u ->
+        KyoraAlertDialog(
+            onDismissRequest = { target = null },
+            title = { Text("Blacklist ${u.name}?") },
+            text = { Text(if (u.role != null) "Dikeluarkan dari clan dan tidak bisa bergabung lagi." else "Tidak bisa bergabung ke clan ini.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    target = null
+                    scope.launch {
+                        api.blacklistUser(clanId, u.userId, "")
+                            .onSuccess { Toast.makeText(ctx, "${u.name} diblacklist", Toast.LENGTH_SHORT).show(); reload++ }
+                            .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("Blacklist") }
+            },
+            dismissButton = { TextButton(onClick = { target = null }) { Text("Batal") } },
+            bahaya = true,
+        )
     }
 }
 

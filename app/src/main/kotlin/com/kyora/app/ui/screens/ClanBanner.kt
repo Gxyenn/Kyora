@@ -1025,7 +1025,11 @@ internal fun BannerClanProfil(
 ) {
     val bentuk = RoundedCornerShape(24.dp)
     val aksen = warnaIdentitasClan(clan)
-    val kebijakan = if (clan.joinPolicy == "invite") "Undangan" else "Terbuka"
+    val kebijakan = when (clan.joinPolicy) {
+        "invite" -> "Undangan"
+        "approval" -> "Persetujuan"
+        else -> "Terbuka"
+    }
     Column(
         modifier
             .fillMaxWidth()

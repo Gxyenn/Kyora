@@ -395,7 +395,7 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
     }
 
     // Jika /clan/me atau /clan/:id dengan method tak dikenal
-    if (path === "/clan/me" || matchId || matchSettings || matchDisband) {
+    if (path === "/clan/me" || matchId || matchDisband) {
       throw dilarang("Metode tidak didukung pada rute ini.");
     }
 

@@ -547,6 +547,7 @@ private fun KartuClanBrowse(
     val badge = when {
         penuh -> "Penuh" to KyoraDestructive
         clan.joinPolicy == "invite" -> "Undangan" to KyoraPrimary
+        clan.joinPolicy == "approval" -> "Persetujuan" to KyoraGold
         else -> "Terbuka" to KyoraSuccess
     }
     Row(
@@ -770,6 +771,13 @@ internal fun ClanDetailView(
                         penuh -> TombolPilLebar("Clan penuh", ClanIcons.JoinGate, aktif = false) { }
                         p.clan.joinPolicy == "open" -> TombolPilLebar("Gabung Clan", ClanIcons.JoinGate) {
                             aksi("Berhasil bergabung") { api.joinClan(clanId) }
+                        }
+                        p.clan.joinPolicy == "approval" && d.pendingRequestId != null ->
+                            TombolPilLebar("Batalkan permintaan", ClanIcons.InviteLock) {
+                                aksi("Permintaan dibatalkan") { api.cancelJoinRequest(d.pendingRequestId) }
+                            }
+                        p.clan.joinPolicy == "approval" -> TombolPilLebar("Ajukan Bergabung", ClanIcons.JoinGate) {
+                            aksi("Permintaan terkirim") { api.requestJoin(clanId) }
                         }
                         else -> TombolPilLebar("Clan undangan — tunggu diundang", ClanIcons.InviteLock, aktif = false) { }
                     }
@@ -1127,7 +1135,7 @@ private fun CreateClanDialog(
                 )
                 OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("public" to "Terbuka", "invite_only" to "Undangan").forEach { (k, l) ->
+                    listOf("public" to "Terbuka", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
                         ChipPilih(l, type == k) { type = k }
                     }
                 }
