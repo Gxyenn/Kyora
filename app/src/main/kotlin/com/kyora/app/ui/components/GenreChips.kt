@@ -136,6 +136,8 @@ fun GenreBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Setengah layar: judul tetap di atas, hanya daftar genre yang digulir.
+    val tinggiIsi = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.5f
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -148,66 +150,61 @@ fun GenreBottomSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
+                .height(tinggiIsi)
+                .padding(start = 16.dp, end = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(34.dp)
+                        .size(30.dp)
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(KyoraIcons.Apps, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    Icon(KyoraIcons.Apps, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                 }
-                Spacer(Modifier.width(11.dp))
-                Column {
-                    Text(
-                        "Semua Genre",
-                        color = KyoraForeground,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        "${genres.size} genre · ketuk untuk menjelajah",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
-                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Semua Genre",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${genres.size} genre",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
 
+            // Chip dibuat ringkas (tanpa panah, padding tipis) supaya satu baris memuat lebih
+            // banyak genre dan ruang setengah layar terpakai sepenuhnya.
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 genres.forEach { g ->
-                    Row(
-                        Modifier
+                    Text(
+                        g.name,
+                        color = KyoraForeground,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(com.kyora.app.ui.theme.KyoraSecondary)
+                            .background(com.kyora.app.ui.theme.KyoraSecondary.copy(alpha = 0.75f))
                             .clickable { onGenre(g) }
-                            .padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            g.name,
-                            color = KyoraForeground,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            KyoraIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = KyoraMutedForeground,
-                            modifier = Modifier.size(13.dp),
-                        )
-                    }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
+                Spacer(Modifier.fillMaxWidth().height(20.dp))
             }
         }
     }

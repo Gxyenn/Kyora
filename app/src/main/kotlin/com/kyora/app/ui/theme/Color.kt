@@ -129,8 +129,9 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  * tanpa menyatu dengan halaman.
  */
 val KyoraSheetSurface: Color
-    // Tembus pandang hanya bila latarnya bisa diburamkan (Android 12+); selain itu dibuat pekat.
-    get() = if (android.os.Build.VERSION.SDK_INT >= 31) LatarAtas.copy(alpha = 0.94f) else LatarAtas.copy(alpha = 0.98f)
+    // Kaca blur semi-transparan: latar di belakang popup diburamkan (Android 12+) dan tetap samar
+    // terlihat; selain itu dibuat hampir pekat supaya teks terbaca.
+    get() = if (android.os.Build.VERSION.SDK_INT >= 31) LatarAtas.copy(alpha = 0.72f) else LatarAtas.copy(alpha = 0.95f)
 
 /** Garis tepi sheet: garis rambut putih 12% — dulu `Transparent`, jadi sheet tampak tanpa tepi. */
 val KyoraSheetBorder = Color(0x1FFFFFFF)
