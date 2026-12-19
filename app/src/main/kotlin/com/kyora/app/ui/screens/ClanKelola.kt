@@ -143,8 +143,7 @@ internal fun KelolaClanTab(
                 TabKelola.BADGE -> KelolaBadge(myData, onOpenGacha)
                 TabKelola.AKTIVITAS -> ActivityLogPanel(api, clan.id)
                 TabKelola.PROFIL -> {
-                    KelolaTampilan(api, myData, onChanged)
-                    KelolaIdentitas(api, myData, onChanged)
+                    KelolaProfil(api, myData, onChanged)
                 }
                 TabKelola.JOIN -> {
                     KelolaKebijakan(api, myData, onChanged)
@@ -222,13 +221,81 @@ private fun MenuKelola(label: String, ikon: androidx.compose.ui.graphics.vector.
     }
 }
 
+private fun sisaHari(iso: String?): Int {
+    if (iso.isNullOrBlank()) return 0
+    val ms = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull() ?: return 0
+    val diff = ms - System.currentTimeMillis()
+    return if (diff <= 0) 0 else Math.ceil(diff / 86400000.0).toInt()
+}
+
+/** Satu form untuk nama, tag, dan deskripsi. Ganti nama/tag = 10.000 Kyr dari kas clan; deskripsi gratis. */
 @Composable
-private fun KelolaTampilan(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
+private fun KelolaProfil(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clan = myData.clan ?: return
+    var name by remember(clan.id, clan.name) { mutableStateOf(clan.name) }
+    var tag by remember(clan.id, clan.tag) { mutableStateOf(clan.tag) }
     var desc by remember(clan.id, clan.description) { mutableStateOf(clan.description) }
+    var cek by remember { mutableStateOf<ClanIdentityCheck?>(null) }
     var menyimpan by remember { mutableStateOf(false) }
+    var konfirmasi by remember { mutableStateOf(false) }
+    var reviews by remember { mutableStateOf<List<ClanIdentityReview>>(emptyList()) }
+    var reload by remember { mutableIntStateOf(0) }
+
+    val ubahNama = name.trim() != clan.name
+    val ubahTag = tag.trim().uppercase() != clan.tag
+    val ubahDesc = desc.trim() != clan.description.trim()
+    val berbayar = ubahNama || ubahTag
+    val cooldownNama = sisaHari(clan.nameCooldownUntil)
+    val cooldownTag = sisaHari(clan.tagCooldownUntil)
+
+    LaunchedEffect(clan.id, reload) {
+        api.getIdentityReviews(clan.id).onSuccess { reviews = it }
+    }
+    LaunchedEffect(name, tag, clan.name, clan.tag) {
+        val n = name.trim() != clan.name
+        val t = tag.trim().uppercase() != clan.tag
+        if (!n && !t) { cek = null; return@LaunchedEffect }
+        delay(450)
+        api.checkIdentity(clan.id, if (n) name.trim() else "", if (t) tag.trim() else "")
+            .onSuccess { cek = it }
+    }
+
+    // Satu baris umpan balik saja: masalah (merah) kalau ada, kalau tidak, biaya (abu-abu) saat nama/tag diubah.
+    val masalah: String? = when {
+        ubahNama && cooldownNama > 0 -> "Nama bisa diganti lagi $cooldownNama hari lagi."
+        ubahTag && cooldownTag > 0 -> "Tag bisa diganti lagi $cooldownTag hari lagi."
+        ubahNama && cek?.nameAvailable == false -> cek?.nameReason ?: "Nama tidak tersedia."
+        ubahTag && cek?.tagAvailable == false -> cek?.tagReason ?: "Tag tidak tersedia."
+        else -> null
+    }
+    val adaPerubahan = berbayar || ubahDesc
+    val bisaSimpan = adaPerubahan && masalah == null && !menyimpan
+
+    val simpan: () -> Unit = {
+        val namaBaru = name.trim().takeIf { ubahNama }
+        val tagBaru = tag.trim().uppercase().takeIf { ubahTag }
+        val descBaru = desc.trim().takeIf { ubahDesc }
+        scope.launch {
+            menyimpan = true
+            var identitasBerubah = false
+            var gagal = false
+            if (namaBaru != null || tagBaru != null) {
+                api.changeIdentity(clan.id, namaBaru, tagBaru)
+                    .onSuccess { identitasBerubah = true }
+                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show(); gagal = true }
+            }
+            if (!gagal && descBaru != null) {
+                api.updateClan(clan.id, description = descBaru)
+                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menyimpan", Toast.LENGTH_LONG).show(); gagal = true }
+            }
+            if (!gagal) Toast.makeText(ctx, "Profil clan diperbarui", Toast.LENGTH_SHORT).show()
+            if (!gagal || identitasBerubah) { reload++; onChanged() }
+            menyimpan = false
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             EmblemClan(
@@ -240,105 +307,73 @@ private fun KelolaTampilan(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
                 level = clan.level,
             )
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Identitas Visual Clan", color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Text("Emblem mengikuti tier level atau kosmetik Gacha yang dipasang.", color = KyoraMutedForeground, fontSize = 12.5.sp)
-            }
+            Text("Profil Clan", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(24) },
+                label = { Text("Nama (3–24)") },
+                colors = warnaKolomPopup(),
+                shape = RoundedCornerShape(18.dp),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = tag,
+                onValueChange = { tag = it.uppercase().take(5) },
+                label = { Text("Tag") },
+                colors = warnaKolomPopup(),
+                shape = RoundedCornerShape(18.dp),
+                singleLine = true,
+                modifier = Modifier.width(104.dp),
+            )
         }
         OutlinedTextField(
             value = desc,
             onValueChange = { desc = it.take(300) },
-            label = { Text("Deskripsi Clan (maks 300)") },
+            label = { Text("Deskripsi (maks 300)") },
             colors = warnaKolomPopup(),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (masalah != null) {
+            Text(masalah, color = KyoraDestructive, fontSize = 12.5.sp)
+        } else if (berbayar) {
+            Text("Ganti nama/tag: 10.000 Kyr dari kas clan.", color = KyoraMutedForeground, fontSize = 12.5.sp)
+        }
         TombolKecil(
-            label = if (menyimpan) "Menyimpan..." else "Simpan Deskripsi",
-            latar = ClanUnguPenuh,
+            label = when {
+                menyimpan -> "Menyimpan..."
+                berbayar -> "Simpan · 10.000 Kyr"
+                else -> "Simpan"
+            },
+            latar = if (bisaSimpan) ClanUnguPenuh else ClanKaca,
+            teks = if (bisaSimpan) Color.White else KyoraMutedForeground,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            if (menyimpan) return@TombolKecil
-            menyimpan = true
-            scope.launch {
-                api.updateClan(clan.id, description = desc.trim())
-                    .onSuccess {
-                        Toast.makeText(ctx, "Deskripsi clan diperbarui", Toast.LENGTH_SHORT).show()
-                        onChanged()
-                    }
-                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menyimpan", Toast.LENGTH_LONG).show() }
-                menyimpan = false
-            }
-        }
-    }
-}
-
-private fun sisaHari(iso: String?): Int {
-    if (iso.isNullOrBlank()) return 0
-    val ms = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull() ?: return 0
-    val diff = ms - System.currentTimeMillis()
-    return if (diff <= 0) 0 else Math.ceil(diff / 86400000.0).toInt()
-}
-
-@Composable
-private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val clan = myData.clan ?: return
-    var name by remember(clan.id) { mutableStateOf(clan.name) }
-    var tag by remember(clan.id) { mutableStateOf(clan.tag) }
-    var cek by remember { mutableStateOf<ClanIdentityCheck?>(null) }
-    var memeriksa by remember { mutableStateOf(false) }
-    var reviews by remember { mutableStateOf<List<ClanIdentityReview>>(emptyList()) }
-    var reload by remember { mutableIntStateOf(0) }
-    LaunchedEffect(clan.id, reload) {
-        api.getIdentityReviews(clan.id).onSuccess { reviews = it }
-    }
-    LaunchedEffect(name, tag) {
-        val ubahNama = name.trim() != clan.name
-        val ubahTag = tag.trim().uppercase() != clan.tag
-        if (!ubahNama && !ubahTag) { cek = null; return@LaunchedEffect }
-        delay(450)
-        memeriksa = true
-        api.checkIdentity(clan.id, if (ubahNama) name.trim() else "", if (ubahTag) tag.trim() else "")
-            .onSuccess { cek = it }
-        memeriksa = false
-    }
-    val cooldownNama = sisaHari(clan.nameCooldownUntil)
-    val cooldownTag = sisaHari(clan.tagCooldownUntil)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Biaya dari kas clan: ganti nama 10.000 Kyrstal (kas minimal 10.000), ganti tag 300 Kyrstal. Cooldown 30 hari per kolom. Perubahan masuk antrian ditinjau admin.", color = KyoraMutedForeground, fontSize = 12.5.sp)
-        OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nama Clan (3–24)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (cooldownNama > 0) Text("Nama masih cooldown $cooldownNama hari lagi.", color = KyoraGold, fontSize = 12.5.sp)
-        if (name.trim() != clan.name && cek != null) {
-            Text(if (cek!!.nameAvailable) "Nama tersedia" else (cek!!.nameReason ?: "Nama tidak tersedia"), color = if (cek!!.nameAvailable) KyoraSuccess else KyoraDestructive, fontSize = 12.5.sp)
-        }
-        OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (cooldownTag > 0) Text("Tag masih cooldown $cooldownTag hari lagi.", color = KyoraGold, fontSize = 12.5.sp)
-        if (tag.trim().uppercase() != clan.tag && cek != null) {
-            Text(if (cek!!.tagAvailable) "Tag tersedia" else (cek!!.tagReason ?: "Tag tidak tersedia"), color = if (cek!!.tagAvailable) KyoraSuccess else KyoraDestructive, fontSize = 12.5.sp)
-        }
-        Text("Status review: nama ${clan.nameReviewStatus}, tag ${clan.tagReviewStatus}", color = KyoraMutedForeground, fontSize = 12.5.sp)
-        if (memeriksa) Text("Memeriksa ketersediaan...", color = KyoraMutedForeground, fontSize = 12.sp)
-        TombolKecil("Simpan Identitas", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
-            val namaBaru = name.trim().takeIf { it != clan.name }
-            val tagBaru = tag.trim().uppercase().takeIf { it != clan.tag }
-            if (namaBaru == null && tagBaru == null) return@TombolKecil
-            scope.launch {
-                api.changeIdentity(clan.id, namaBaru, tagBaru)
-                    .onSuccess { Toast.makeText(ctx, "Identitas clan diperbarui & masuk review", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
-                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
-            }
+            if (!bisaSimpan) return@TombolKecil
+            if (berbayar) konfirmasi = true else simpan()
         }
         if (reviews.isNotEmpty()) {
-            Text("Antrian Review", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Riwayat Ganti Nama/Tag", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             reviews.take(5).forEach { r ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ClanKaca).padding(10.dp)) {
                     Text("${if (r.kind == "name") "Nama" else "Tag"}: ${r.oldValue} → ${r.newValue}", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${r.status} · ${r.costKyrstal} Kyrstal · ${waktuRelatifIso(r.createdAt)}", color = KyoraMutedForeground, fontSize = 12.sp)
+                    Text("${r.status} · ${r.costKyrstal} Kyr · ${waktuRelatifIso(r.createdAt)}", color = KyoraMutedForeground, fontSize = 12.sp)
                 }
             }
         }
+    }
+
+    if (konfirmasi) {
+        KyoraAlertDialog(
+            onDismissRequest = { konfirmasi = false },
+            title = { Text("Ganti ${if (ubahNama && ubahTag) "nama & tag" else if (ubahNama) "nama" else "tag"} clan?") },
+            text = { Text("10.000 Kyr akan diambil dari kas clan.") },
+            confirmButton = { TextButton(onClick = { konfirmasi = false; simpan() }) { Text("Bayar 10.000 Kyr") } },
+            dismissButton = { TextButton(onClick = { konfirmasi = false }) { Text("Batal") } },
+        )
     }
 }
 
