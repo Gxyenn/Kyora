@@ -65,21 +65,15 @@ Migrasi baru: `backend/migrations/20270108_kyora_clan_revisi.sql` dan
 `backend/migrations/20270109_kyora_clan_gacha_katalog.sql` (idempoten, terdaftar di
 `vps/migrasi.sh` dan `sql/penuh-basic.sql`).
 
-## Media (kebijakan hibrida)
+## Media (100% server sendiri)
 
-| Jenis | Disimpan di |
-|---|---|
-| Foto profil (`avatar`), bukti transfer/TRX (`bukti`), gambar QRIS (`qris`) | Postgres `public.media`, tautan `/media/<id>` |
-| Chat global, gift, background profil, stiker | Imgur → catbox.moe (cadangan) |
+Semua jenis media (foto profil, GIF, background gambar/GIF/MP4, lampiran chat, stiker, logo/banner
+clan, foto masukan, ikon, bukti, QRIS) disimpan di Postgres `public.media`, tautan `/media/<id>`.
 
-`POST /media` hanya menerima `avatar`, `bukti`, dan `qris`; jenis lain ditolak **400**. APK
-memilih tujuan otomatis (`ImageUpload.tujuanMedia`), dan jalur `/upload` warisan tetap ke
-layanan luar.
-
-- Batas DB: avatar 2 MiB, bukti & qris 4 MiB; format JPEG/PNG/WebP.
-- Kuota DB per akun: 30 berkas / 15 MiB. Dedupe memakai SHA-256 per pengguna.
-- `GET /media/<id>` publik (dipakai `<img>`/Coil) dengan `Cache-Control: immutable` + ETag;
-  id UUID acak sehingga tidak bisa ditebak. `DELETE` hanya pemilik atau Developer Utama.
+- Batas 10 MiB per berkas (bukti, qris, ikon 4 MiB; stiker 8 MiB); format JPEG/PNG/WebP/GIF/MP4.
+- Kuota per akun: 200 berkas / 100 MiB (stiker terpisah: 60 berkas / 60 MiB).
+- `GET /media/<id>` publik (dipakai `<img>`/Coil/ExoPlayer) dengan `Cache-Control: immutable`, ETag,
+  dan HTTP Range; id UUID acak sehingga tidak bisa ditebak. `DELETE` hanya pemilik atau Developer Utama.
 - Foto lama yang masih menunjuk catbox/imgur tetap tampil lewat proksi `/img?u=…`.
 - QRIS: Panel mengunggah gambar lewat `POST /panel/qris` ke `media.kind='qris'`; payload teks
   tetap di `app_settings.premium_qris` (`media_id` menunjuk gambarnya). Panel tidak bergantung
@@ -93,15 +87,7 @@ cd vps
 ./media-impor.sh
 ```
 
-Pindahkan baris **warisan** chat/gift/background yang terlanjur di DB (commit `4a0412f`) ke
-layanan luar:
-
-```bash
-./media-pindah.sh --dry-run    # rencana saja
-./media-pindah.sh --terapkan   # unggah → ganti rujukan → hapus baris (minta konfirmasi YA)
-```
-
-Statistik (database vs layanan luar) & pembersihan yatim (manual, tidak otomatis saat unggah):
+Statistik & pembersihan yatim (manual, tidak otomatis saat unggah):
 
 ```bash
 ./media.sh statistik

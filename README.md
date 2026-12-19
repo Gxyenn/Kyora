@@ -369,21 +369,23 @@ Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi ta
 | `GET/POST/DELETE /history` | riwayat tonton + posisi resume |
 | `GET/POST/DELETE /comments` | komentar per episode (sudah berbentuk pohon) |
 | `GET /anime/*` | **proksi katalog anime** — aplikasi tidak perlu tahu alamat/nama sumbernya |
-| `POST /media` | unggah **avatar, bukti, qris** ke database sendiri (biner mentah, `X-Jenis`); jenis lain ditolak 400 |
-| `POST /upload` | jalur warisan APK lama: teruskan gambar ke Imgur → catbox (chat/gift/background/stiker) |
+| `POST /media` | unggah **semua media** (JPEG/PNG/WebP/GIF/MP4) ke server sendiri (biner mentah, `X-Jenis`) |
+| `POST /media/hapus` | hapus banyak media draf/batal milik sendiri (hanya yang tidak dirujuk) |
+| `POST /upload` | jalur warisan APK lama (base64) — kini juga disimpan ke server sendiri |
 | `POST /panel/qris` | unggah gambar QRIS dari Panel VPS ke `media.kind='qris'` (khusus panel) |
 | `GET /panel/check` | panel memastikan `KYORA_PANEL_TOKEN`-nya diterima backend (200 = cocok, 403 = tidak) |
-| `GET/DELETE /media/<id>` | sajikan/hapus media; tautan `/media/<id>` dipakai Coil |
+| `GET/DELETE /media/<id>` | sajikan (ETag + HTTP Range untuk MP4) / hapus media; tautan `/media/<id>` dipakai Coil |
 | `GET /health` | cek koneksi database |
 
-**Kebijakan media hibrida:** foto profil (`avatar`), bukti transfer/TRX (`bukti`), dan gambar
-QRIS statis (`qris`) disimpan di tabel `media` (bytea). Chat global, gift, background profil, dan
-stiker tetap di layanan luar (Imgur → catbox.moe). Satu fungsi `tujuanMedia` di backend dan di
-`ImageUpload.kt` memilih tujuan secara otomatis; `POST /media` menolak jenis selain ketiga itu
-dengan 400. Batas: avatar 2 MiB, bukti & qris 4 MiB, kuota 30 berkas / 15 MiB per akun untuk
-media DB. Pengecualian: **avatar GIF animasi** tetap di Imgur karena media DB hanya menerima
-JPEG/PNG/WebP statis. Semua media DB ikut backup Postgres. Detail: `DOKUMENTASI.md` bagian 5b;
-pemindahan baris warisan: `vps/media-pindah.sh` (dry-run dulu).
+**Media 100% di server sendiri:** foto profil, GIF profil, background (gambar/GIF/MP4), lampiran
+chat (Global, PB, Clan), stiker, logo/banner clan, foto masukan, ikon profil, bukti bayar, dan QRIS
+disimpan di tabel `media` (bytea), tidak ada lagi unggahan ke Imgur/catbox. Foto profil dan
+banner diatur dulu di perangkat (potong/geser) dan **baru diunggah saat Simpan ditekan**.
+Batas: 10 MiB per berkas (bukti & qris & ikon 4 MiB, stiker 8 MiB); kuota 200 berkas / 100 MiB per
+akun untuk foto/chat, stiker punya kuota sendiri (60 stiker / 60 MiB). Media lama yang diganti,
+foto Chat Global/Clan di luar 50 pesan terbaru, dan unggahan draf yatim dibersihkan otomatis.
+URL lama catbox/imgur yang sudah tersimpan tetap tampil lewat proksi `/img`. Semua media ikut
+backup Postgres. Detail: `DOKUMENTASI.md` bagian 5b.
 
 Tabel utama: `users`, `bookmarks`, `history`, `episode_comments`, `media` — semuanya di
 [`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header

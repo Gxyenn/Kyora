@@ -104,7 +104,7 @@ fun BackgroundCropScreen(
             var sampel = 1
             while (maxOf(opts.outWidth, opts.outHeight) / sampel > 2560) sampel *= 2
             val o = BitmapFactory.Options().apply { inSampleSize = sampel }
-            context.contentResolver.openInputStream(sumber)?.use { bitmap = BitmapFactory.decodeStream(it, null, o) }
+            context.contentResolver.openInputStream(sumber)?.use { bitmap = com.kyora.app.data.ImageUpload.sesuaikanOrientasi(context, sumber, BitmapFactory.decodeStream(it, null, o)) }
         }
     }
 

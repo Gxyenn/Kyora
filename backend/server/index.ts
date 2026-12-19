@@ -491,6 +491,9 @@ const MEDIA_BATAS_BYTE: Record<string, number> = {
 /** Kuota per pengguna untuk media server (mencegah spam/penyalahgunaan). */
 const MEDIA_MAKS_JUMLAH = 200;
 const MEDIA_MAKS_TOTAL_BYTE = 100 * 1024 * 1024;
+/** Kuota koleksi stiker per pengguna (terpisah dari kuota foto/chat). */
+const STIKER_MAKS_JUMLAH = 60;
+const STIKER_MAKS_TOTAL_BYTE = 60 * 1024 * 1024;
 
 /** Jumlah pesan terbaru yang tampil di layar Chat Global / Chat Clan. */
 const JENDELA_CHAT_GLOBAL = 50;
@@ -690,6 +693,15 @@ async function kumpulkanRujukanAktif(): Promise<Set<string>> {
       for (const r of clanRows as any[]) tambahDari(r.v);
     } catch { /* tabel clans belum ada */ }
 
+    // Aset kosmetik clan (badge/banner/logo) juga bisa menunjuk media server.
+    try {
+      const kosmetikRows = await db`
+        SELECT asset_url AS v FROM public.clan_cosmetics WHERE asset_url LIKE '%/media/%'
+      `;
+      // deno-lint-ignore no-explicit-any
+      for (const r of kosmetikRows as any[]) tambahDari(r.v);
+    } catch { /* tabel clan_cosmetics belum ada */ }
+
     // QRIS aktif di app_settings menyimpan `media_id` berupa UUID polos tanpa `/media/`.
     try {
       const qrisRows = await db`
@@ -830,6 +842,10 @@ async function mediaMasihDirujuk(id: string): Promise<boolean> {
            WHERE status = 'active' AND (logo_url LIKE ${pola} OR banner_url LIKE ${pola}) LIMIT 1`;
         if (cl.length) return true;
       } catch { /* tabel clans belum ada */ }
+      try {
+        const ko = await db`SELECT 1 FROM public.clan_cosmetics WHERE asset_url LIKE ${pola} LIMIT 1`;
+        if (ko.length) return true;
+      } catch { /* tabel clan_cosmetics belum ada */ }
       if (!turso) {
         const ib = await db`SELECT 1 FROM public.inbox WHERE body LIKE ${pola} LIMIT 1`;
         if (ib.length) return true;
@@ -1114,6 +1130,40 @@ async function sapuMediaYatimAkun(userId: string): Promise<number> {
   }
 }
 
+/**
+ * Baca badan permintaan sebagai biner dengan batas ukuran. Berhenti begitu melewati [batas]
+ * (mengembalikan `null`) tanpa menampung seluruh badan dulu — penting saat klien tidak
+ * mengirim `Content-Length` (chunked).
+ */
+async function bacaBodyBerbatas(req: Request, batas: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array(0);
+  const pembaca = req.body.getReader();
+  const potongan: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await pembaca.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.length;
+      if (total > batas) {
+        await pembaca.cancel().catch(() => {});
+        return null;
+      }
+      potongan.push(value);
+    }
+  } finally {
+    pembaca.releaseLock?.();
+  }
+  const hasil = new Uint8Array(total);
+  let posisi = 0;
+  for (const p of potongan) {
+    hasil.set(p, posisi);
+    posisi += p.length;
+  }
+  return hasil;
+}
+
 /** Jenis media menurut magic bytes — bukan menurut header yang bisa dipalsukan. */
 function mimeDariMagic(b: Uint8Array): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
@@ -1136,7 +1186,11 @@ function mimeDariMagic(b: Uint8Array): string | null {
     b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70
   ) {
     const boxSize = (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
-    if (boxSize === 0 || (boxSize >= 8 && boxSize <= b.length)) return "video/mp4";
+    // Brand (offset 8..11) harus keluarga MP4/3GP; HEIC, AVIF, dan QuickTime juga memakai `ftyp`
+    // tetapi bukan video MP4 yang bisa diputar pemutar aplikasi.
+    const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+    const brandMp4 = /^(iso|mp4|mmp4|avc1|dash|M4V|3gp|3g2|f4v|msnv|ndsc)/.test(brand);
+    if (brandMp4 && (boxSize === 0 || (boxSize >= 8 && boxSize <= b.length))) return "video/mp4";
   }
   return null;
 }
@@ -1202,14 +1256,23 @@ function dimensiGambar(b: Uint8Array, mime: string): { lebar: number | null; tin
 /** Koneksi langsung ke Postgres untuk operasi biner (PostgREST tidak cocok untuk bytea). */
 // deno-lint-ignore no-explicit-any
 async function dbMedia<T>(kerja: (db: any) => Promise<T>): Promise<T> {
+  return await kerja(poolMedia()) as T;
+}
+
+/**
+ * Pool koneksi bersama untuk semua operasi media. Sebelumnya setiap panggilan membuka koneksi
+ * Postgres baru lalu menutupnya — satu per gambar yang dimuat — sehingga layar chat berisi puluhan
+ * gambar bisa menghabiskan `max_connections`. Sekarang koneksi dipakai ulang.
+ */
+// deno-lint-ignore no-explicit-any
+let poolMediaBersama: any = null;
+// deno-lint-ignore no-explicit-any
+function poolMedia(): any {
+  if (poolMediaBersama) return poolMediaBersama;
   const dbUrl = Deno.env.get("KYORA_DB_URL");
   if (!dbUrl) throw new Error("KYORA_DB_URL belum diisi");
-  const db = postgres(dbUrl, { max: 1, prepare: false });
-  try {
-    return await kerja(db) as T;
-  } finally {
-    await db.end();
-  }
+  poolMediaBersama = postgres(dbUrl, { max: 8, prepare: false, idle_timeout: 30, connect_timeout: 10 });
+  return poolMediaBersama;
 }
 
 /** Baris media yang aman dikirim ke klien (tanpa biner). */
@@ -1279,10 +1342,23 @@ async function simpanMedia(
         const [akunRow] = await tx`
           SELECT lower(trim(coalesce(email, ''))) AS email FROM public.users WHERE id = ${userId} LIMIT 1`;
         const devUtamaMedia = OWNER_EMAILS.has(String(akunRow?.email ?? ""));
-        if (!devUtamaMedia && kind !== "qris") {
+        // Stiker punya kuota sendiri (tidak pernah disapu otomatis karena koleksi lintas chat),
+        // dan tidak ikut menghabiskan kuota foto/chat.
+        if (!devUtamaMedia && kind === "stiker") {
+          const [st] = await tx`
+            SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
+              FROM public.media WHERE user_id = ${userId} AND kind = 'stiker'`;
+          if (Number(st?.jumlah ?? 0) >= STIKER_MAKS_JUMLAH || Number(st?.total ?? 0) + bytes.length > STIKER_MAKS_TOTAL_BYTE) {
+            throw new GalatMedia(
+              429,
+              `Koleksi stiker penuh (maks ${STIKER_MAKS_JUMLAH} stiker). Hapus stiker lama dulu.`,
+            );
+          }
+        }
+        if (!devUtamaMedia && kind !== "qris" && kind !== "stiker") {
           const [k] = await tx`
             SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
-              FROM public.media WHERE user_id = ${userId} AND kind <> 'qris'`;
+              FROM public.media WHERE user_id = ${userId} AND kind NOT IN ('qris', 'stiker')`;
           const jumlah = Number(k?.jumlah ?? 0);
           const total = Number(k?.total ?? 0);
           if (jumlah >= MEDIA_MAKS_JUMLAH || total + bytes.length > MEDIA_MAKS_TOTAL_BYTE) {
@@ -5242,7 +5318,7 @@ async function upsertUser(u: any) {
 /**
  * Tulis ulang URL gambar di dalam badan pesan menjadi tautan proksi.
  *
- * Aplikasi menandai lampiran sebagai `#imgs url|url`. Kalau URL asli (Imgur) dikirim apa
+ * Aplikasi menandai lampiran sebagai `#imgs url|url`. Kalau URL asli (mis. alamat lama Imgur) dikirim apa
  * adanya, alamat itu ikut terlihat pengguna. Di sini URL-nya diubah menjadi bentuk
  * `…/img?u=<base64url>` sehingga aplikasi hanya menerima tautan milik kita.
  *
@@ -6526,11 +6602,11 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
         return fail(413, `Ukuran berkas melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB untuk ${jenis}`);
       }
 
-      const buf = new Uint8Array(await req.arrayBuffer());
-      if (buf.length === 0) return fail(400, "Berkas kosong");
-      if (buf.length > batas) {
+      const buf = await bacaBodyBerbatas(req, batas);
+      if (buf === null) {
         return fail(413, `Ukuran berkas melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB untuk ${jenis}`);
       }
+      if (buf.length === 0) return fail(400, "Berkas kosong");
       // Magic bytes: header Content-Type tidak boleh dipercaya begitu saja.
       const terdeteksi = mimeDariMagic(buf);
       if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP/GIF atau video MP4 yang sah");
@@ -6569,8 +6645,9 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
     if ((method === "GET" || method === "HEAD") && path.startsWith("/media/")) {
       const id = ekstrakMediaId(path.slice("/media/".length));
       if (!id) return fail(404, "Media tidak ditemukan");
+      // Metadata dulu (tanpa biner): cukup untuk 304, HEAD, dan menghitung rentang.
       const found = await dbMedia(async (db) =>
-        await db`SELECT mime, sha256, data FROM public.media WHERE id = ${id} LIMIT 1`);
+        await db`SELECT mime, sha256, octet_length(data) AS total FROM public.media WHERE id = ${id} LIMIT 1`);
       const row = found[0];
       if (!row) return fail(404, "Media tidak ditemukan");
 
@@ -6582,8 +6659,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
           headers: { etag, "cache-control": "public, max-age=31536000, immutable" },
         });
       }
-      const data = row.data as Uint8Array;
-      const total = data.length;
+      const total = Number(row.total);
       const headerDasar: Record<string, string> = {
         "content-type": String(row.mime),
         "accept-ranges": "bytes",
@@ -6615,18 +6691,34 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
           });
         }
         end = Math.min(end, total - 1);
-        const potongan = data.subarray(start, end + 1);
-        return new Response(method === "HEAD" ? null : (potongan as unknown as BodyInit), {
+        const panjang = end - start + 1;
+        let potongan: Uint8Array | null = null;
+        if (method !== "HEAD") {
+          // Ambil hanya potongan yang diminta (bukan seluruh biner) langsung dari Postgres.
+          const irisan = await dbMedia(async (db) =>
+            await db`SELECT substring(data from ${start + 1}::int for ${panjang}::int) AS irisan
+                       FROM public.media WHERE id = ${id} LIMIT 1`);
+          potongan = (irisan[0]?.irisan as Uint8Array | undefined) ?? null;
+          if (!potongan) return fail(404, "Media tidak ditemukan");
+        }
+        return new Response(potongan as unknown as BodyInit | null, {
           status: 206,
           headers: {
             ...headerDasar,
             "content-range": `bytes ${start}-${end}/${total}`,
-            "content-length": String(potongan.length),
+            "content-length": String(panjang),
           },
         });
       }
 
-      return new Response(method === "HEAD" ? null : (data as unknown as BodyInit), {
+      let data: Uint8Array | null = null;
+      if (method !== "HEAD") {
+        const penuh = await dbMedia(async (db) =>
+          await db`SELECT data FROM public.media WHERE id = ${id} LIMIT 1`);
+        data = (penuh[0]?.data as Uint8Array | undefined) ?? null;
+        if (!data) return fail(404, "Media tidak ditemukan");
+      }
+      return new Response(data as unknown as BodyInit | null, {
         status: 200,
         headers: {
           ...headerDasar,
@@ -10025,7 +10117,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
 
     /* ----------------------------------------------------------------------- gambar ---- */
     /**
-     * Proksi gambar avatar. Alamat aslinya (catbox) tidak pernah dikirim ke aplikasi; yang
+     * Proksi gambar avatar. Alamat aslinya (alamat lama catbox/imgur) tidak pernah dikirim ke aplikasi; yang
      * dipakai adalah tautan ini. Sumbernya dibatasi ke layanan yang kita kelola, jadi endpoint
      * ini tidak bisa dipakai untuk memuat sembarang alamat.
      */
@@ -10860,6 +10952,12 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
           await db`SELECT id::text AS id FROM public.media WHERE id = ${mediaId} AND kind = 'qris' LIMIT 1`);
         if (!ada.length) return fail(400, "Gambar QRIS tidak ditemukan");
       } else if (!baru) {
+        mediaId = "";
+      }
+      // Payload kosong = kembali ke QRIS bawaan, jadi gambar yang baru diunggah tidak dipakai:
+      // buang supaya tidak menggantung (kind `qris` tidak pernah disapu otomatis).
+      if (!baru && mediaId) {
+        void hapusMediaAman([mediaId], { hanyaJenis: ["qris"], izinkanQris: true });
         mediaId = "";
       }
       const sebelumnyaQris = await rows("app_settings?select=value&key=eq.premium_qris&limit=1").catch(() => []);

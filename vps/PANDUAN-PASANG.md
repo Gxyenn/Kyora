@@ -123,19 +123,16 @@ dan alamat webhook DANA. Panel mengingatkan langkah ini.
 
 ## 5b. Media di database
 
-**Kebijakan media hibrida:** foto profil (`avatar`), bukti bayar (`bukti`), dan gambar QRIS
-(`qris`) disimpan di Postgres (`public.media`); chat global, gift, background, dan stiker tetap di
-Imgur/catbox. Batas DB: avatar 2 MiB, bukti & qris 4 MiB; kuota 30 berkas / 15 MiB per akun.
-`POST /media` menolak jenis lain dengan 400. Foto lama yang masih menunjuk catbox/imgur tetap
-tampil lewat proksi. Avatar/bukti lama bisa dipindahkan:
+Semua media (foto profil, GIF, background, lampiran chat, stiker, logo/banner clan, bukti bayar,
+QRIS) disimpan di Postgres (`public.media`); tidak ada lagi Imgur/catbox. Batas 10 MiB per berkas
+(bukti, qris, ikon 4 MiB; stiker 8 MiB), kuota 200 berkas / 100 MiB per akun. Foto lama yang masih
+menunjuk catbox/imgur tetap tampil lewat proksi `/img`. Perintah bantu:
 
 ```bash
 cd vps
-./media-impor.sh --dry-run   # avatar & bukti lama → DB
+./media-impor.sh --dry-run   # avatar & bukti lama (catbox/imgur) → DB
 ./media-impor.sh
-./media-pindah.sh --dry-run  # chat/gift/background warisan → layanan luar
-./media-pindah.sh --terapkan
-./media.sh statistik         # database vs layanan luar, jumlah, ukuran, yatim
+./media.sh statistik         # jumlah, ukuran, yatim
 ./media.sh bersihkan --dry-run
 ```
 

@@ -292,7 +292,20 @@ fun ProfileSettingsScreen(
     // Bila pengguna mengganti lagi sebelum Simpan, membatalkan, atau keluar tanpa menyimpan,
     // berkas draf yang tidak jadi dipakai otomatis langsung dihapus dari server.
     val drafMedia = remember { mutableListOf<String>() }
+    // Media yang sudah diatur (potong/geser) tetapi BELUM diunggah. Kuncinya alamat berkas lokal
+    // yang dipakai sebagai pratinjau (avatarDipilih / backgroundDipilih). Unggahan ke server baru
+    // terjadi saat Simpan ditekan, jadi membatalkan atau mengganti pilihan tidak menyentuh server.
+    val tertunda = remember { mutableMapOf<String, MediaTertunda>() }
+    fun lupakanTertunda(kunci: String?) {
+        val t = tertunda.remove(kunci ?: return) ?: return
+        runCatching { t.berkas.delete() }
+    }
+    fun bersihkanTertunda() {
+        tertunda.values.forEach { runCatching { it.berkas.delete() } }
+        tertunda.clear()
+    }
     fun buangDraf(url: String?) {
+        lupakanTertunda(url)
         val id = ImageUpload.ekstrakMediaId(url) ?: return
         val cocok = drafMedia.filter { ImageUpload.ekstrakMediaId(it) == id }
         if (cocok.isNotEmpty()) {
@@ -301,6 +314,7 @@ fun ProfileSettingsScreen(
         }
     }
     fun gantiDraf(urlLama: String?, urlBaru: String) {
+        if (urlLama != urlBaru) lupakanTertunda(urlLama)
         if (ImageUpload.ekstrakMediaId(urlLama) != ImageUpload.ekstrakMediaId(urlBaru)) {
             buangDraf(urlLama)
         }
@@ -310,6 +324,7 @@ fun ProfileSettingsScreen(
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
+            bersihkanTertunda()
             if (drafMedia.isNotEmpty()) {
                 ImageUpload.hapusSemuaDiLatar(repo.cloud, drafMedia.toList())
                 drafMedia.clear()
@@ -337,21 +352,19 @@ fun ProfileSettingsScreen(
                 return@rememberLauncherForActivityResult
             }
             scope.launch {
-                sibuk = true
                 galat = false
-                progres = 0f
-                pesan = "Mengunggah GIF…"
-                ImageUpload.uploadMedia(context, uri, "gif", repo.cloud, kategori = "avatar") { progres = it }
-                    .onSuccess { url ->
-                        gantiDraf(avatarDipilih, url)
-                        avatarDipilih = url
-                        pesan = "GIF dipilih. Tekan Simpan untuk menerapkannya."
+                ImageUpload.salinKeCache(context, uri, "gif", ImageUpload.MAKS_BACKGROUND_BYTE, "Ukuran GIF harus di bawah 10 MB.")
+                    .onSuccess { berkas ->
+                        val kunci = android.net.Uri.fromFile(berkas).toString()
+                        buangDraf(avatarDipilih)
+                        tertunda[kunci] = MediaTertunda(berkas, "avatar")
+                        avatarDipilih = kunci
+                        pesan = "GIF dipilih. Tekan Simpan untuk mengunggah dan menerapkannya."
                     }
                     .onFailure {
                         galat = true
-                        pesan = it.message ?: "Unggahan gagal"
+                        pesan = it.message ?: "GIF tidak bisa dibaca"
                     }
-                sibuk = false
             }
             return@rememberLauncherForActivityResult
         }
@@ -392,48 +405,37 @@ fun ProfileSettingsScreen(
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            sibuk = true
             galat = false
-            progres = 0f
-            pesan = if (jenis == "video") "Mengunggah video…" else "Mengunggah GIF…"
-            ImageUpload.uploadMedia(context, uri, jenis, repo.cloud, kategori = "background") { progres = it }
-                .onSuccess { url ->
-                    if (ImageUpload.isMediaServer(url)) drafMedia.add(url)
-                    // Wajib atur ukuran/posisi dulu supaya GIF/MP4 tampil tepat di kartu.
-                    aturBackgroundUrl = url
+            val ekstensi = if (jenis == "video") "mp4" else "gif"
+            ImageUpload.salinKeCache(
+                context, uri, ekstensi, ImageUpload.MAKS_BACKGROUND_BYTE,
+                "Ukuran background harus di bawah 10 MB.",
+            )
+                .onSuccess { berkas ->
+                    val kunci = android.net.Uri.fromFile(berkas).toString()
+                    tertunda[kunci] = MediaTertunda(berkas, "background")
+                    // Atur ukuran/posisi dulu (masih di perangkat); unggah baru saat Simpan.
+                    aturBackgroundUrl = kunci
                     aturBackgroundType = jenis
-                    pesan = if (jenis == "video")
-                        "Video terunggah. Atur ukuran & posisinya dulu."
-                    else "GIF terunggah. Atur ukuran & posisinya dulu."
+                    pesan = if (jenis == "video") "Video dipilih. Atur ukuran & posisinya dulu."
+                    else "GIF dipilih. Atur ukuran & posisinya dulu."
                 }
                 .onFailure {
                     galat = true
-                    pesan = it.message ?: "Unggahan background gagal"
+                    pesan = it.message ?: "Background tidak bisa dibaca"
                 }
-            sibuk = false
         }
     }
 
-    // Setelah ceklis di layar atur foto: unggah hasil potongan ke server Kyora (`POST /media`),
-    // lalu jadikan pratinjau avatar.
-    fun unggahHasilPotong(file: java.io.File) {
-        scope.launch {
-            sibuk = true
-            galat = false
-            progres = 0f
-            pesan = "Mengunggah foto…"
-            ImageUpload.uploadMediaBerkas(file, "avatar", repo.cloud) { progres = it }
-                .onSuccess { url ->
-                    gantiDraf(avatarDipilih, url)
-                    avatarDipilih = url
-                    pesan = "Foto dipilih. Tekan Simpan untuk menerapkannya."
-                }
-                .onFailure {
-                    galat = true
-                    pesan = it.message ?: "Unggahan gagal"
-                }
-            sibuk = false
-        }
+    // Setelah ceklis di layar atur foto: hasil potongan hanya dipakai sebagai pratinjau lokal.
+    // Unggahan ke server Kyora (`POST /media`) baru dilakukan saat Simpan ditekan.
+    fun pilihHasilPotong(file: java.io.File) {
+        val kunci = android.net.Uri.fromFile(file).toString()
+        buangDraf(avatarDipilih)
+        tertunda[kunci] = MediaTertunda(file, "avatar")
+        avatarDipilih = kunci
+        galat = false
+        pesan = "Foto dipilih. Tekan Simpan untuk mengunggah dan menerapkannya."
     }
 
     fun simpan(setelah: () -> Unit = {}) {
@@ -446,9 +448,40 @@ fun ProfileSettingsScreen(
             val fotoDiganti = avatarDipilih != avatarTersimpan && !avatarDipilih.isNullOrBlank()
             val bannerDiganti = backgroundDipilih != backgroundTersimpan
 
+            // Unggah dulu media yang tadi hanya diatur di perangkat (foto profil / banner).
+            var avatarKirim = avatarDipilih
+            var backgroundKirim = backgroundDipilih
+            avatarKirim?.let { tertunda[it] }?.let { t ->
+                progres = 0f
+                pesan = "Mengunggah foto…"
+                ImageUpload.uploadMediaBerkas(t.berkas, t.kategori, repo.cloud) { progres = it }
+                    .onSuccess { url -> drafMedia.add(url); avatarKirim = url }
+                    .onFailure { gagalPesan = it.message ?: "Unggahan foto gagal" }
+            }
+            if (gagalPesan == null) {
+                backgroundKirim.takeIf { it.isNotBlank() }?.let { tertunda[it] }?.let { t ->
+                    progres = 0f
+                    pesan = "Mengunggah banner…"
+                    ImageUpload.uploadMediaBerkas(t.berkas, t.kategori, repo.cloud) { progres = it }
+                        .onSuccess { url -> drafMedia.add(url); backgroundKirim = url }
+                        .onFailure { gagalPesan = it.message ?: "Unggahan banner gagal" }
+                }
+            }
+            if (gagalPesan != null) {
+                // Unggahan gagal: pilihan tetap ada di perangkat supaya bisa dicoba lagi.
+                if (drafMedia.isNotEmpty()) {
+                    ImageUpload.hapusSemuaDiLatar(repo.cloud, drafMedia.toList())
+                    drafMedia.clear()
+                }
+                galat = true
+                pesan = gagalPesan
+                sibuk = false
+                return@launch
+            }
+
             // Foto lebih dulu, baru nama — supaya pesan galat menunjuk bagian yang salah.
-            if (avatarDipilih != avatarTersimpan && !avatarDipilih.isNullOrBlank()) {
-                repo.gantiAvatar(avatarDipilih!!)
+            if (avatarKirim != avatarTersimpan && !avatarKirim.isNullOrBlank()) {
+                repo.gantiAvatar(avatarKirim!!)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan foto" }
             }
             if (gagalPesan == null && namaBaru.trim() != namaTersimpan && namaBaru.trim().isNotEmpty()) {
@@ -469,13 +502,13 @@ fun ProfileSettingsScreen(
                 repo.simpanBingkaiFoto(bingkaiDipilih)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan bingkai" }
             }
-            if (gagalPesan == null && (backgroundDipilih != backgroundTersimpan ||
+            if (gagalPesan == null && (backgroundKirim != backgroundTersimpan ||
                     blurDipilih != blurTersimpan || tipeDipilih != tipeTersimpan ||
                     skalaDipilih != skalaTersimpan || geserXDipilih != geserXTersimpan ||
                     geserYDipilih != geserYTersimpan)
             ) {
                 repo.simpanBackground(
-                    url = backgroundDipilih,
+                    url = backgroundKirim,
                     blur = blurDipilih,
                     type = tipeDipilih,
                     scale = skalaDipilih,
@@ -494,6 +527,8 @@ fun ProfileSettingsScreen(
             drafMedia.clear()
             if (sisaDraf.isNotEmpty()) ImageUpload.hapusSemuaDiLatar(repo.cloud, sisaDraf)
 
+            // Pilihan lokal sudah diunggah (atau dibatalkan): berkas sementara tidak diperlukan lagi.
+            bersihkanTertunda()
             avatarTersimpan = terbaru?.avatarUrl
             avatarDipilih = avatarTersimpan
             namaTersimpan = terbaru?.displayName.orEmpty()
@@ -1386,7 +1421,9 @@ fun ProfileSettingsScreen(
             geserXAwal = geserXDipilih,
             geserYAwal = geserYDipilih,
             onBatal = {
-                buangDraf(aturBackgroundUrl)
+                // Hanya buang media yang baru dipilih; kalau yang diatur ulang adalah pilihan
+                // yang sedang aktif, biarkan tetap ada.
+                if (aturBackgroundUrl != backgroundDipilih) buangDraf(aturBackgroundUrl)
                 aturBackgroundUrl = ""
                 aturBackgroundType = "image"
             },
@@ -1411,27 +1448,16 @@ fun ProfileSettingsScreen(
             onBatal = { uriBackgroundCrop = null },
             onSelesai = { file ->
                 uriBackgroundCrop = null
-                scope.launch {
-                    sibuk = true
-                    galat = false
-                    progres = 0f
-                    pesan = "Mengunggah background…"
-                    ImageUpload.uploadMediaBerkas(file, "background", repo.cloud) { progres = it }
-                        .onSuccess { url ->
-                            gantiDraf(backgroundDipilih, url)
-                            backgroundDipilih = url
-                            tipeDipilih = "image"
-                            skalaDipilih = 1f
-                            geserXDipilih = 0f
-                            geserYDipilih = 0f
-                            pesan = "Background dipilih. Tekan Simpan untuk menerapkannya."
-                        }
-                        .onFailure {
-                            galat = true
-                            pesan = it.message ?: "Unggahan background gagal"
-                        }
-                    sibuk = false
-                }
+                val kunci = android.net.Uri.fromFile(file).toString()
+                buangDraf(backgroundDipilih)
+                tertunda[kunci] = MediaTertunda(file, "background")
+                backgroundDipilih = kunci
+                tipeDipilih = "image"
+                skalaDipilih = 1f
+                geserXDipilih = 0f
+                geserYDipilih = 0f
+                galat = false
+                pesan = "Background dipilih. Tekan Simpan untuk mengunggah dan menerapkannya."
             },
         )
     }
@@ -1443,7 +1469,7 @@ fun ProfileSettingsScreen(
             onBatal = { uriAturFoto = null },
             onSelesai = { file ->
                 uriAturFoto = null
-                unggahHasilPotong(file)
+                pilihHasilPotong(file)
             },
         )
     }
@@ -1711,3 +1737,6 @@ private fun teksSisaProfil(ms: Long): String {
     val menit = totalMenit % 60L
     return if (jam > 0L) "$jam jam $menit menit" else "$menit menit"
 }
+
+/** Berkas lokal hasil potong/pilih yang menunggu diunggah saat Simpan (kategori = `X-Jenis`). */
+private class MediaTertunda(val berkas: java.io.File, val kategori: String)

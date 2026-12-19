@@ -149,6 +149,45 @@ object ImageUpload {
     }
 
     /**
+     * Putar [bmp] sesuai tag orientasi EXIF sumbernya. Tanpa ini foto kamera yang disimpan
+     * "miring" (rotasi hanya ada di metadata) tampil terputar di pratinjau dan hasil potongan.
+     */
+    fun sesuaikanOrientasi(context: Context, uri: Uri, bmp: Bitmap?): Bitmap? {
+        if (bmp == null) return null
+        val derajat = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { masuk ->
+                when (
+                    android.media.ExifInterface(masuk).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL,
+                    )
+                ) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        }.getOrDefault(0f)
+        if (derajat == 0f) return bmp
+        val matriks = android.graphics.Matrix().apply { postRotate(derajat) }
+        return runCatching {
+            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matriks, true)
+        }.getOrDefault(bmp).also { if (it !== bmp) bmp.recycle() }
+    }
+
+    /** Ratakan gambar transparan (mis. PNG) di atas latar putih agar tidak jadi hitam saat jadi JPEG. */
+    private fun ratakanKeLatarPutih(bmp: Bitmap): Bitmap {
+        if (!bmp.hasAlpha()) return bmp
+        val hasil = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(hasil).apply {
+            drawColor(android.graphics.Color.WHITE)
+            drawBitmap(bmp, 0f, 0f, null)
+        }
+        return hasil
+    }
+
+    /**
      * Perkecil dan kompres gambar statis sebelum dikirim (≤ 1024 px, JPEG mutu 80).
      */
     suspend fun compress(context: Context, uri: Uri): Result<ByteArray> = withContext(Dispatchers.IO) {
@@ -167,8 +206,9 @@ object ImageUpload {
                 inSampleSize = sampel
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val asli = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opsi) }
+            val mentah = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opsi) }
                 ?: error("Gambar tidak bisa dibaca")
+            val asli = sesuaikanOrientasi(context, uri, mentah) ?: error("Gambar tidak bisa dibaca")
 
             val skala = if (max(asli.width, asli.height) > MAKS_DIMENSI) {
                 MAKS_DIMENSI.toFloat() / max(asli.width, asli.height)
@@ -186,10 +226,10 @@ object ImageUpload {
                 asli
             }
 
+            val rata = ratakanKeLatarPutih(akhir)
             val keluaran = java.io.ByteArrayOutputStream()
-            akhir.compress(Bitmap.CompressFormat.JPEG, KUALITAS_JPEG, keluaran)
-            if (akhir !== asli) asli.recycle()
-            akhir.recycle()
+            rata.compress(Bitmap.CompressFormat.JPEG, KUALITAS_JPEG, keluaran)
+            listOf(asli, akhir, rata).distinct().forEach { b -> if (!b.isRecycled) b.recycle() }
             keluaran.toByteArray()
         }
     }
@@ -244,6 +284,45 @@ object ImageUpload {
             }
             keluar.toByteArray()
         } ?: error("Berkas tidak bisa dibaca")
+    }
+
+    /**
+     * Salin berkas pilihan pengguna ke cache aplikasi (streaming, dengan batas ukuran).
+     *
+     * Dipakai untuk GIF/MP4 yang baru diunggah ke server saat pengguna menekan Simpan: izin baca
+     * `Uri` galeri bisa hilang sebelum itu, sedangkan salinan di cache selalu bisa dibaca dan
+     * sekaligus menjadi pratinjau lokal. Pemanggil bertanggung jawab menghapus berkasnya.
+     */
+    suspend fun salinKeCache(
+        context: Context,
+        uri: Uri,
+        ekstensi: String,
+        maksByte: Long,
+        pesanBatas: String,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val tujuan = File(context.cacheDir, "media_tertunda_${System.nanoTime()}.$ekstensi")
+            try {
+                val masuk = context.contentResolver.openInputStream(uri) ?: error("Berkas tidak bisa dibaca")
+                masuk.use { sumber ->
+                    tujuan.outputStream().use { keluar ->
+                        val penampung = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val n = sumber.read(penampung)
+                            if (n < 0) break
+                            total += n
+                            if (total > maksByte) error(pesanBatas)
+                            keluar.write(penampung, 0, n)
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                tujuan.delete()
+                throw e
+            }
+            tujuan
+        }
     }
 
     /** Kecilkan gambar statis sampai muat di [batas] byte, hasilnya JPEG. */

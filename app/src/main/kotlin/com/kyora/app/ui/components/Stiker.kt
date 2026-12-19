@@ -260,7 +260,7 @@ private fun gambarStiker(
 
 /**
  * Pembuat stiker: seret untuk memindahkan foto/teks, cubit untuk memperbesar yang disentuh.
- * Hasilnya PNG 512×512 yang diunggah ke Imgur.
+ * Hasilnya PNG 512×512 yang diunggah ke server Kyora sendiri (`POST /media`, jenis `stiker`).
  */
 @Composable
 private fun StikerEditor(uri: Uri, onTutup: () -> Unit, onJadi: (String) -> Unit) {

@@ -16,6 +16,10 @@
 #  Aman dijalankan berulang (idempoten): baris yang sudah pindah tidak ada lagi di DB.
 #  Tidak ada data yang dihapus tanpa --terapkan dan konfirmasi "YA".
 # =============================================================================
+echo "media-pindah.sh dinonaktifkan: semua media kini disimpan di server sendiri (public.media)." >&2
+echo "Skrip ini memindahkan media KELUAR ke Imgur/catbox dan menghapus barisnya — tidak dipakai lagi." >&2
+exit 1
+
 set -euo pipefail
 cd "$(dirname -- "${BASH_SOURCE[0]}")"
 DIR="$(pwd)"
