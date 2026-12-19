@@ -1002,6 +1002,9 @@ fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 10.5f) {
         warnaHex = lencana.warnaHex,
         emblem = lencana.emblem,
         tinggi = tinggi,
+        modifier = if (lencana.clanId.isNotBlank()) {
+            Modifier.kyoraClickable { com.kyora.app.data.PembukaClan.clanId = lencana.clanId }
+        } else Modifier,
     )
 }
 

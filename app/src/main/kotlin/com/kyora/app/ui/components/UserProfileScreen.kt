@@ -904,7 +904,7 @@ private fun RoleChips(
             tag = tag,
             devTagStyle = devTagStyle,
             adminTagStyle = adminTagStyle,
-            fontSize = 11.5f,
+            fontSize = 13f,
             denganMedali = false,
             userId = userId,
             jarakAwal = 0.dp,
@@ -914,7 +914,7 @@ private fun RoleChips(
             rataTengah = true,
             tampilkanSemuaLencana = true,
             lencanaTambahan = {
-                LevelChip(userId = userId, fontSize = 15f, xpOverride = xp, ikonExtra = 12f)
+                LevelChip(userId = userId, fontSize = 13f, xpOverride = xp, ikonExtra = 8f)
             },
         )
         return
@@ -924,7 +924,7 @@ private fun RoleChips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Chip("MEMBER", KyoraMutedForeground)
-        LevelChip(userId = userId, fontSize = 15f, xpOverride = xp, ikonExtra = 12f)
+        LevelChip(userId = userId, fontSize = 13f, xpOverride = xp, ikonExtra = 8f)
     }
 }
 

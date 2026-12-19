@@ -1490,6 +1490,26 @@ private fun KyoraShell(
                 )
             }
         }
+
+        // Badge clan yang diketuk (chat, komentar, profil, dll) langsung membuka clan-nya.
+        com.kyora.app.data.PembukaClan.clanId?.let { idClan ->
+            androidx.compose.runtime.key(idClan) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(com.kyora.app.ui.theme.KyoraBackground),
+                ) {
+                    com.kyora.app.ui.screens.ClanDetailLayar(
+                        clanId = idClan,
+                        onBack = { com.kyora.app.data.PembukaClan.clanId = null },
+                        onOpenProfile = { id ->
+                            com.kyora.app.data.PembukaClan.clanId = null
+                            profileId = id
+                        },
+                    )
+                }
+            }
+        }
         }
     }
 }

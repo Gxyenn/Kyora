@@ -1,6 +1,9 @@
 package com.kyora.app.data
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import org.json.JSONObject
 
@@ -13,7 +16,14 @@ data class LencanaClan(
     val tier: String,
     val warnaHex: String,
     val emblem: String,
+    /** ID clan; dipakai agar badge bisa diketuk untuk membuka clan-nya. Kosong = tidak bisa diketuk. */
+    val clanId: String = "",
 )
+
+/** Permintaan membuka halaman clan dari badge mana pun (chat, komentar, profil, dll). */
+object PembukaClan {
+    var clanId by mutableStateOf<String?>(null)
+}
 
 /** Catatan gaya badge clan reaktif per pengguna di seluruh layar. */
 object LencanaClanStore {
@@ -47,6 +57,7 @@ object LencanaClanStore {
                     tier = o.optString("clan_tier"),
                     warnaHex = o.optString("clan_color"),
                     emblem = o.optString("clan_emblem"),
+                    clanId = o.optString("clan_id"),
                 ),
             )
         }

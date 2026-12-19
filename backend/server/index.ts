@@ -4572,7 +4572,7 @@ function proksikanGambar(body: string): string {
 // supaya pembentuk author komentar & chat global tetap sinkron dan tidak perlu join per baris.
 let tagClanPeta = new Map<string, string>();
 // Gaya badge clan per user: tier bentuk (dari level clan), warna & emblem gacha yang dipasang ketua.
-type BadgeClan = { tag: string; tier: string; color: string; emblem: string };
+type BadgeClan = { id: string; tag: string; tier: string; color: string; emblem: string };
 let badgeClanPeta = new Map<string, BadgeClan>();
 let tagClanKadaluarsa = 0;
 async function segarkanTagClan(): Promise<void> {
@@ -4609,6 +4609,7 @@ async function segarkanTagClan(): Promise<void> {
       peta.set(String(m.user_id), t);
       const g = gayaClan.get(cid);
       petaBadge.set(String(m.user_id), {
+        id: cid,
         tag: t,
         tier: tierClan.get(cid) ?? "bulat",
         color: g?.color ?? "",
@@ -4624,7 +4625,7 @@ async function segarkanTagClan(): Promise<void> {
 const tagClanDari = (userId: unknown): string => tagClanPeta.get(String(userId ?? "")) ?? "";
 const badgeClanDari = (userId: unknown) => {
   const b = badgeClanPeta.get(String(userId ?? ""));
-  return b ? { clan_tag: b.tag, clan_tier: b.tier, clan_color: b.color, clan_emblem: b.emblem } : {};
+  return b ? { clan_id: b.id, clan_tag: b.tag, clan_tier: b.tier, clan_color: b.color, clan_emblem: b.emblem } : {};
 };
 
 // deno-lint-ignore no-explicit-any
