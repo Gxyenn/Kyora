@@ -195,12 +195,12 @@ Role clan yang sah adalah:
 | Role | Ranking | Permission utama |
 |---|---:|---|
 | `leader` | 50 | Semua permission clan, termasuk transfer leader dan bubarkan clan. |
-| `vice` | 40 | Undang, review request, kick, ubah role, announcement, wallet, kosmetik, dan moderasi chat. |
-| `admiral` | 30 | Undang, review request, kick, ubah role, announcement, dan moderasi chat. |
-| `officer` | 20 | Undang, review request, announcement, dan moderasi chat. |
+| `vice` | 40 | `edit_clan`, `review_requests`, `kick_member`, `change_role`; boleh jadi host nobar; boleh Summon gacha. Kuota 1. |
+| `admiral` | 30 | `review_requests`, `kick_member`, `change_role` (Officer & Member); kontrol nobar. Kuota 1 + level/10. |
+| `officer` | 20 | `review_requests`, `kick_member` (Member), `moderate_chat`; mulai/kontrol nobar. Kuota 2 + level/5. |
 | `member` | 10 | Tidak memiliki permission pengelolaan. |
 
-Permission yang digunakan server meliputi `edit_clan`, `edit_settings`, `disband_clan`, `transfer_leader`, `invite_member`, `review_requests`, `kick_member`, `change_role`, `post_announcement`, `pin_announcement`, `manage_wallet`, `buy_cosmetic`, dan `moderate_chat`.
+Matriks final ada di `20270128_kyora_clan_peran_lengkap.sql` dan harus sama dengan `permission.ts`. Kick/blacklist langsung berlaku untuk role dengan peringkat lebih rendah dari pelaku. Permission yang digunakan server meliputi `edit_clan`, `edit_settings`, `disband_clan`, `transfer_leader`, `invite_member`, `review_requests`, `kick_member`, `change_role`, `post_announcement`, `pin_announcement`, `manage_wallet`, `buy_cosmetic`, dan `moderate_chat`.
 
 Client boleh menyembunyikan shortcut berdasarkan `myData.role` atau `myData.permissions`, tetapi server tetap wajib memvalidasi setiap request. Menyembunyikan tombol bukan mekanisme keamanan.
 

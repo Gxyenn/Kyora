@@ -95,11 +95,13 @@ internal fun KelolaClanTab(
     val role = myData.role ?: "member"
     val perms = myData.permissions
     var konfirmasi by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var infoRole by remember { mutableStateOf(false) }
 
     val daftarTab = buildList {
         add(TabKelola.BADGE to "Badge")
         add(TabKelola.AKTIVITAS to "Aktivitas")
-        if (perms.contains("edit_clan")) { add(TabKelola.PROFIL to "Profil"); add(TabKelola.JOIN to "Join") }
+        if (perms.contains("edit_clan")) add(TabKelola.PROFIL to "Profil")
+        if (perms.contains("edit_clan") || perms.contains("edit_settings")) add(TabKelola.JOIN to "Join")
         if (perms.contains("change_role")) add(TabKelola.ROLE to "Role")
         if (role == "leader") add(TabKelola.TINJAUAN to "Tinjauan")
         if (perms.contains("invite_member")) add(TabKelola.UNDANG to "Undang")
@@ -146,14 +148,15 @@ internal fun KelolaClanTab(
                     KelolaProfil(api, myData, onChanged)
                 }
                 TabKelola.JOIN -> {
-                    KelolaKebijakan(api, myData, onChanged)
-                    KelolaMinLevel(api, myData, onChanged)
+                    if (perms.contains("edit_settings")) KelolaKebijakan(api, myData, onChanged)
+                    if (perms.contains("edit_clan")) KelolaMinLevel(api, myData, onChanged)
                 }
                 TabKelola.ROLE -> KelolaRole(api, myData, onChanged)
                 TabKelola.TINJAUAN -> KelolaTinjauanKick(api, clan.id, onChanged)
                 TabKelola.UNDANG -> KelolaUndang(api, clan.id, onChanged)
                 TabKelola.BLACKLIST -> KelolaBlacklist(api, clan.id)
                 TabKelola.LAINNYA -> {
+                    MenuKelola("Info Role", ClanIcons.RoleLeader, "Tugas & kemampuan tiap role clan") { infoRole = true }
                     if (role == "leader") {
                         Text("Pindah Leader", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                         KelolaTransfer(api, myData, onChanged)
@@ -191,6 +194,8 @@ internal fun KelolaClanTab(
             }
         }
     }
+
+    if (infoRole) ClanRoleInfoSheet(roleSaya = role, onDismiss = { infoRole = false })
 
     konfirmasi?.let { (judul, jalankan) ->
         KyoraAlertDialog(
@@ -483,10 +488,10 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
             else "Memakai badge otomatis sesuai level clan.",
             color = KyoraMutedForeground, fontSize = 13.sp,
         )
-        if (myData.permissions.contains("edit_clan") || myData.role == "leader" || myData.role == "officer") {
+        if (myData.permissions.contains("edit_clan") || myData.role == "leader" || myData.role == "vice") {
             TombolKecil("Atur Emblem & Warna di Gacha", ClanUnguPenuh, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { onOpenGacha() }
         } else {
-            Text("Emblem & warna hanya bisa dipasang Leader atau Officer.", color = KyoraMutedForeground, fontSize = 12.5.sp)
+            Text("Emblem & warna hanya bisa dipasang Leader atau Vice Leader.", color = KyoraMutedForeground, fontSize = 12.5.sp)
         }
     }
 }
@@ -596,10 +601,11 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
         members = semua.distinctBy { it.userId }
         api.getClanProfile(clan.id).onSuccess { level = it.progression.level }
     }
-    val kuotaOfficer = 2 + level / 5
+    val kuotaOfficer = kuotaOfficerClan(level)
+    val kuotaAdmiral = kuotaAdmiralClan(level)
     val dapatDiatur = members.filter { it.role != "leader" && peringkatJabatan(myData.role) > peringkatJabatan(it.role) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Kuota Officer untuk Level $level: maksimal $kuotaOfficer Officer.", color = KyoraMutedForeground, fontSize = 13.sp)
+        Text("Kuota Level $level: maks $KUOTA_VICE_CLAN Vice Leader · $kuotaAdmiral Admiral · $kuotaOfficer Officer.", color = KyoraMutedForeground, fontSize = 13.sp)
         if (dapatDiatur.isEmpty()) {
             Text("Belum ada anggota dengan jabatan di bawahmu untuk diatur.", color = KyoraMutedForeground, fontSize = 13.5.sp)
         }
@@ -612,9 +618,9 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
                     RoleBadgeChip(m.role)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("member", "officer").forEach { target ->
-                        if (peringkatJabatan(myData.role) > peringkatJabatan(target)) {
-                            ChipPilih(target.replaceFirstChar { it.uppercase() }, m.role == target) {
+                    roleBisaDiberikan(myData.role).forEach { target ->
+                        run {
+                            ChipPilih(labelRoleClan(target), m.role == target) {
                                 if (m.role != target) scope.launch {
                                     api.changeRole(clan.id, m.userId, target)
                                         .onSuccess { reload++; onChanged() }
@@ -868,9 +874,9 @@ internal fun SheetAksiAnggota(
             if (bisaUbahRole) {
                 Text("Ganti Role", color = KyoraMutedForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("member", "officer").forEach { target ->
-                        if (peringkatJabatan(myRole) > peringkatJabatan(target)) {
-                            ChipPilih(target.replaceFirstChar { it.uppercase() }, m.role == target) {
+                    roleBisaDiberikan(myRole).forEach { target ->
+                        run {
+                            ChipPilih(labelRoleClan(target), m.role == target) {
                                 if (m.role != target) {
                                     onDismiss()
                                     scope.launch {
@@ -895,8 +901,8 @@ internal fun SheetAksiAnggota(
                 }
             }
             if (bisaKelola) {
-                val judulKick = if (myRole == "officer") "Ajukan Kick (Tinjauan Leader)" else "Keluarkan dari Clan"
-                val subKick = if (myRole == "officer") "Menunggu persetujuan Leader" else "Butuh konfirmasi"
+                val judulKick = "Keluarkan dari Clan"
+                val subKick = "Butuh konfirmasi"
                 MenuKelola("Blacklist dari Clan", ClanIcons.InviteLock, "Dikeluarkan & tak bisa gabung sampai dicabut", bahaya = true) {
                     konfirmasi = "Blacklist ${m.name}? Dia dikeluarkan dan tidak bisa bergabung lagi sampai blacklist dicabut." to {
                         scope.launch {
@@ -910,7 +916,7 @@ internal fun SheetAksiAnggota(
                     }
                 }
                 MenuKelola(judulKick, ClanIcons.InviteLock, subKick, bahaya = true) {
-                    val tanya = if (myRole == "officer") "Ajukan kick ${m.name} untuk ditinjau Leader?" else "Keluarkan ${m.name} dari clan?"
+                    val tanya = "Keluarkan ${m.name} dari clan?"
                     konfirmasi = tanya to {
                         scope.launch {
                             api.kickMember(clanId, m.userId)

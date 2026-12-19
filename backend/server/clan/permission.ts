@@ -4,12 +4,14 @@
  *  Daftar role, peringkat, dan matriks izin harus SAMA dengan tabel `public.clan_roles` dan
  *  `public.clan_role_permissions` di migrasi SQL.
  */
-export const ROLE_CLAN = ["leader", "officer", "member"] as const;
+export const ROLE_CLAN = ["leader", "vice", "admiral", "officer", "member"] as const;
 export type RoleClan = (typeof ROLE_CLAN)[number];
 
 /** Makin besar = makin berwenang. */
 export const PERINGKAT_ROLE: Readonly<Record<RoleClan, number>> = {
   leader: 50,
+  vice: 40,
+  admiral: 30,
   officer: 20,
   member: 10,
 };
@@ -47,16 +49,9 @@ export const MATRIKS_IZIN: Readonly<Record<RoleClan, readonly IzinClan[]>> = {
     "buy_cosmetic",
     "moderate_chat",
   ],
-  officer: [
-    "edit_clan",
-    "edit_settings",
-    "invite_member",
-    "review_requests",
-    "kick_member",
-    "manage_wallet",
-    "buy_cosmetic",
-    "moderate_chat",
-  ],
+  vice: ["edit_clan", "review_requests", "kick_member", "change_role"],
+  admiral: ["review_requests", "kick_member", "change_role"],
+  officer: ["review_requests", "kick_member", "moderate_chat"],
   member: [],
 };
 

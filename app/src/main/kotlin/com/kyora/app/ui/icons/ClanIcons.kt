@@ -354,7 +354,9 @@ object ClanIcons {
 fun RoleBadgeChip(role: String, modifier: Modifier = Modifier, ringkas: Boolean = false) {
     val (label, icon, tint) = when (role.lowercase()) {
         "leader" -> Triple("Leader", ClanIcons.RoleLeader, Color(0xFFF5C451))
-        "officer", "vice", "admiral" -> Triple("Officer", ClanIcons.RoleOfficer, Color(0xFF34D399))
+        "vice" -> Triple("Vice Leader", ClanIcons.RoleVice, Color(0xFFA78BFA))
+        "admiral" -> Triple("Admiral", ClanIcons.RoleAdmiral, Color(0xFFFB923C))
+        "officer" -> Triple("Officer", ClanIcons.RoleOfficer, Color(0xFF38BDF8))
         else -> Triple("Member", ClanIcons.RoleMember, Color(0xFF94A3B8))
     }
     Row(

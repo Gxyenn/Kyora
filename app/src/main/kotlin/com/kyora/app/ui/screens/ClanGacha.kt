@@ -208,7 +208,7 @@ internal fun ClanGachaTab(
 ) {
     val clan = myData.clan ?: return
     val clanId = clan.id
-    val canManage = myData.role == "leader" || myData.role == "officer"
+    val canManage = myData.role == "leader" || myData.role == "vice"
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -422,7 +422,7 @@ internal fun ClanGachaTab(
 
                 if (!canManage) {
                     Text(
-                        "Hanya Leader & Officer yang bisa Summon dari Kas Clan · Anggota dapat donasi Kyrstal di Beranda",
+                        "Hanya Leader & Vice Leader yang bisa Summon dari Kas Clan · Anggota dapat donasi Kyrstal di Beranda",
                         color = KyoraMutedForeground,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -670,7 +670,7 @@ internal fun ClanGachaTab(
                     if ("L" in tingkatAda) append("• Legendaris dijamin paling lambat pada tarikan ke-${config.pityLegendary}.\n")
                     if ("M" in tingkatAda) append("• Mythic dijamin paling lambat pada tarikan ke-${config.pityMythic}.\n")
                     append("• Item duplikat otomatis diganti Kyrstal ke Kas Clan sesuai tingkatnya.\n")
-                    append("• Logo & Warna yang dipasang Leader/Officer otomatis berlaku seragam pada badge seluruh anggota clan.")
+                    append("• Logo & Warna yang dipasang Leader/Vice Leader otomatis berlaku seragam pada badge seluruh anggota clan.")
                 },
                 color = Color(0xFFD6D2F2),
                 fontSize = 11.5.sp,

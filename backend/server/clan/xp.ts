@@ -103,6 +103,12 @@ export function kuotaOfficerLevel(level: number): number {
   return 2 + Math.floor(lv / 5);
 }
 
+/** Kuota Admiral per level — sama dengan `kyora_clan_role_quota(p_level, 'admiral')` = 1 + level/10. */
+export function kuotaAdmiralLevel(level: number): number {
+  const lv = Math.max(1, Math.min(Math.floor(level), LEVEL_MAKS));
+  return 1 + Math.floor(lv / 10);
+}
+
 /** Daftar tingkat clan turunan dari kurva XP & ambang badge yang sama dengan SQL. */
 export function daftarLevelClan(currentLevel: number, _maxMembers: number) {
   const levelAktif = Math.max(1, Math.min(currentLevel, LEVEL_MAKS));
@@ -122,7 +128,8 @@ export function daftarLevelClan(currentLevel: number, _maxMembers: number) {
         next_xp: nextXp,
         max_members: maxMembersUntukLevel(l),
         max_officer: kuotaOfficerLevel(l),
-        max_vice: kuotaOfficerLevel(l),
+        max_admiral: kuotaAdmiralLevel(l),
+        max_vice: 1,
         achieved: l <= levelAktif,
       });
     }

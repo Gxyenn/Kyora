@@ -129,7 +129,7 @@ internal fun ClanSayaBeranda(
         memuat = false
     }
 
-    val bisaKelola = myData.role == "leader" || myData.role == "officer"
+    val bisaKelola = peringkatJabatan(myData.role) >= peringkatJabatan("officer")
     val level = profil?.progression?.level ?: clan.level
     val xpLabel = if (level >= LEVEL_MAKS_CLAN) {
         "Level maksimum tercapai"

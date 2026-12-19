@@ -73,8 +73,8 @@ Deno.test("role & peringkat sama dengan seed clan_roles di migrasi", async () =>
   for (const [role, rank] of seed) assertEquals(PERINGKAT_ROLE[role as keyof typeof PERINGKAT_ROLE], rank, String(role));
 });
 
-Deno.test("matriks izin TypeScript sama dengan seed clan_role_permissions di migrasi tahap 2", async () => {
-  const sql = await Deno.readTextFile(new URL("../../migrations/20261223_kyora_clan_tahap2.sql", import.meta.url));
+Deno.test("matriks izin TypeScript sama dengan seed clan_role_permissions di migrasi peran lengkap", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20270128_kyora_clan_peran_lengkap.sql", import.meta.url));
   const blok = sql.match(/INSERT INTO public\.clan_role_permissions[\s\S]*?ON CONFLICT/)?.[0] ?? "";
   const pairs = [...blok.matchAll(/\('(\w+)',\s*'([a-z_]+)'\)/g)].map((m) => `${m[1]}:${m[2]}`);
   const tsPairs: string[] = [];
@@ -92,9 +92,17 @@ Deno.test("hierarki role dan permission bekerja tegas", () => {
 
   assert(punyaIzin("leader", "disband_clan"));
   assertEquals(punyaIzin("vice", "disband_clan"), false);
-  assert(punyaIzin("vice", "manage_wallet"));
+  assert(punyaIzin("vice", "edit_clan"));
+  assertEquals(punyaIzin("vice", "edit_settings"), false);
+  assert(punyaIzin("vice", "change_role"));
+  assert(punyaIzin("admiral", "change_role"));
+  assertEquals(punyaIzin("admiral", "edit_clan"), false);
+  assert(punyaIzin("officer", "kick_member"));
+  assert(punyaIzin("officer", "review_requests"));
+  assertEquals(punyaIzin("officer", "change_role"), false);
   assertEquals(punyaIzin("officer", "manage_wallet"), false);
   assertEquals(punyaIzin("member", "invite_member"), false);
+  assertEquals(punyaIzin("member", "kick_member"), false);
 
   assert(bisaKelolaTarget("vice", "admiral"));
   assertEquals(bisaKelolaTarget("admiral", "vice"), false);

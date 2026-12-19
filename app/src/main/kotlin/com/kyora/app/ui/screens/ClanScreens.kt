@@ -1037,7 +1037,9 @@ private fun KosongPanel(teks: String) {
 
 internal fun peringkatJabatan(role: String?): Int = when (role) {
     "leader" -> 50
-    "officer", "vice", "admiral" -> 20
+    "vice" -> 40
+    "admiral" -> 30
+    "officer" -> 20
     "member" -> 10
     else -> 0
 }

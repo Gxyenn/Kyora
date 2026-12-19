@@ -310,7 +310,7 @@ internal fun ClanChatTab(
                                     draft = m.body
                                 })
                             } else null,
-                            lencanaTambahan = if (m.role.lowercase() in setOf("leader", "officer", "vice", "admiral")) {
+                            lencanaTambahan = if (m.role.lowercase() in URUTAN_ROLE_CLAN && m.role.lowercase() != "member") {
                                 ({ RoleBadgeChip(m.role, ringkas = true) })
                             } else null,
                             onOpenAuthor = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
@@ -422,8 +422,8 @@ internal fun ClanSettingsTab(
     if (!canEdit && !canSettings) {
         ClanStateCard(
             icon = ClanIcons.InviteLock,
-            title = "Khusus Leader & Officer",
-            subtitle = "Pengaturan clan hanya dapat diubah oleh Leader atau Officer.",
+            title = "Khusus Leader & Vice Leader",
+            subtitle = "Pengaturan clan hanya dapat diubah oleh Leader atau Vice Leader.",
             actionLabel = "Lihat Preview Ikon Clan",
             onAction = onOpenIconPreview,
         )
@@ -561,7 +561,7 @@ internal fun ClanIconPreviewScreen(onBack: () -> Unit) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("leader", "officer", "member").forEach { RoleBadgeChip(it) }
+                URUTAN_ROLE_CLAN.forEach { RoleBadgeChip(it) }
             }
         }
         items(all, key = { it.first }) { (label, icon) ->
