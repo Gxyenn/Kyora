@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -167,6 +168,11 @@ internal fun ClanChatTab(
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var balas by remember { mutableStateOf<ClanChatMsg?>(null) }
+    var edit by remember { mutableStateOf<ClanChatMsg?>(null) }
+    var sorotId by remember { mutableStateOf<String?>(null) }
+    var sorotToken by remember { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
 
     if (!isMember) {
         ClanStateCard(
@@ -193,6 +199,26 @@ internal fun ClanChatTab(
     }
 
     val akuId = KyoraApplication.repo.myId
+
+    /** Lompat ke pesan yang dibalas, lalu sorot sebentar supaya jelas. */
+    fun bukaKutipan(id: String) {
+        val posisi = messages.indexOfFirst { it.id == id }
+        if (posisi < 0) {
+            Toast.makeText(ctx, "Pesan yang dibalas sudah tidak ada di daftar.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            // Daftar ini terbalik (terbaru di bawah): offset negatif menaikkan pesan ke tengah layar.
+            listState.animateScrollToItem(posisi, -(listState.layoutInfo.viewportSize.height * 0.55f).toInt())
+            val token = ++sorotToken
+            sorotId = null
+            delay(16)
+            sorotId = id
+            delay(2_600)
+            if (sorotToken == token) sorotId = null
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
@@ -234,6 +260,7 @@ internal fun ClanChatTab(
                 }
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    state = listState,
                     reverseLayout = true,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -243,6 +270,8 @@ internal fun ClanChatTab(
                     itemsIndexed(messages, key = { _, m -> m.id }) { indeks, m ->
                         val sendiri = m.userId.isNotBlank() && m.userId == akuId
                         val lebihLama = messages.getOrNull(indeks + 1)
+                        val kutipan = m.replyId.takeIf { it.isNotBlank() }
+                            ?.let { rid -> messages.firstOrNull { it.id == rid } }
                         // Gelembung, badge, tag, dan bingkai SAMA dengan Chat Global; yang
                         // ditambahkan hanya tag peran clan (Leader/Officer) di baris badge.
                         com.kyora.app.ui.components.ChatBubble(
@@ -263,7 +292,24 @@ internal fun ClanChatTab(
                             createdAt = isoKeMillis(m.createdAt),
                             dariAku = sendiri,
                             tampilkanIdentitas = lebihLama?.userId != m.userId,
-                            bisaBalas = false,
+                            replyId = m.replyId,
+                            replyName = kutipan?.name ?: m.replyName,
+                            replyPreview = kutipan?.body ?: m.replyPreview.ifBlank { "Pesan" },
+                            tersorot = sorotId == m.id,
+                            sorotToken = sorotToken,
+                            edited = m.edited,
+                            onReply = {
+                                edit = null
+                                balas = m
+                            },
+                            onOpenQuoted = { id -> bukaKutipan(id) },
+                            onEdit = if (sendiri) {
+                                ({
+                                    balas = null
+                                    edit = m
+                                    draft = m.body
+                                })
+                            } else null,
                             lencanaTambahan = if (m.role.lowercase() in setOf("leader", "officer", "vice", "admiral")) {
                                 ({ RoleBadgeChip(m.role, ringkas = true) })
                             } else null,
@@ -286,6 +332,23 @@ internal fun ClanChatTab(
         // Dock dan kolom tulis yang sama dengan Chat Global (tanpa lampiran/stiker: Chat Clan
         // hanya teks). Inset keyboard/navbar diurus layar induk.
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            edit?.let { target ->
+                com.kyora.app.ui.components.ChatBalasBar(
+                    nama = "",
+                    judul = "Mengedit pesan",
+                    cuplikan = target.body,
+                    adaFoto = false,
+                    onBatal = { edit = null; draft = "" },
+                )
+            }
+            balas?.let { target ->
+                com.kyora.app.ui.components.ChatBalasBar(
+                    nama = target.name,
+                    cuplikan = target.body,
+                    adaFoto = false,
+                    onBatal = { balas = null },
+                )
+            }
             com.kyora.app.ui.components.ChatDock {
                 com.kyora.app.ui.components.ChatKolomTulis(
                     nilai = draft,
@@ -298,16 +361,31 @@ internal fun ClanChatTab(
                     jeda = 0,
                     onKirim = {
                         val txt = draft.trim()
+                        val sasaranEdit = edit
+                        val sasaranBalas = balas
                         if (txt.isNotEmpty() && !sending) {
-                            sending = true
-                            scope.launch {
-                                api.sendChat(clanId, txt).onSuccess {
-                                    draft = ""
-                                    refreshKey++
-                                }.onFailure {
-                                    Toast.makeText(ctx, it.message ?: "Gagal mengirim pesan", Toast.LENGTH_SHORT).show()
+                            if (sasaranEdit != null && txt == sasaranEdit.body.trim()) {
+                                // Tidak ada yang berubah: cukup tutup mode edit.
+                                edit = null
+                                draft = ""
+                            } else {
+                                sending = true
+                                scope.launch {
+                                    val hasil = if (sasaranEdit != null) {
+                                        api.editChat(clanId, sasaranEdit.id, txt)
+                                    } else {
+                                        api.sendChat(clanId, txt, sasaranBalas?.id)
+                                    }
+                                    hasil.onSuccess {
+                                        draft = ""
+                                        edit = null
+                                        balas = null
+                                        refreshKey++
+                                    }.onFailure {
+                                        Toast.makeText(ctx, it.message ?: "Gagal mengirim pesan", Toast.LENGTH_SHORT).show()
+                                    }
+                                    sending = false
                                 }
-                                sending = false
                             }
                         }
                     },

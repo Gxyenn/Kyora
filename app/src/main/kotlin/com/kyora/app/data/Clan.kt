@@ -421,6 +421,11 @@ data class ClanChatMsg(
     val devTagStyle: String = "",
     val adminTagStyle: String = "",
     val avatarFrame: String = "",
+    /** Balasan: id pesan yang dibalas + nama & cuplikannya dari server (kosong bila bukan balasan). */
+    val replyId: String = "",
+    val replyName: String = "",
+    val replyPreview: String = "",
+    val edited: Boolean = false,
 )
 
 data class ClanActivityItem(
@@ -1251,13 +1256,24 @@ class ClanApi(private val cloud: KyoraCloud) {
                 devTagStyle = o.optString("dev_tag_style"),
                 adminTagStyle = o.optString("admin_tag_style"),
                 avatarFrame = o.optString("avatar_frame"),
+                replyId = o.optString("reply_id").takeIf { it != "null" }.orEmpty(),
+                replyName = o.optString("reply_name"),
+                replyPreview = o.optString("reply_preview"),
+                edited = o.optBoolean("edited", false),
             )
         }
         onlineCount to msgs
     }
 
-    suspend fun sendChat(clanId: String, body: String): Result<Unit> = runCatching {
-        cloud.clanCall("POST", "/clan/$clanId/chat", JSONObject().put("body", body))
+    suspend fun sendChat(clanId: String, body: String, replyId: String? = null): Result<Unit> = runCatching {
+        val j = JSONObject().put("body", body)
+        if (!replyId.isNullOrBlank()) j.put("reply_id", replyId)
+        cloud.clanCall("POST", "/clan/$clanId/chat", j)
+        Unit
+    }
+
+    suspend fun editChat(clanId: String, msgId: String, body: String): Result<Unit> = runCatching {
+        cloud.clanCall("PATCH", "/clan/$clanId/chat/$msgId", JSONObject().put("body", body))
         Unit
     }
 

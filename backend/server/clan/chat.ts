@@ -69,13 +69,27 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
       const memberIds = allMembers.map((m: any) => String(m.user_id));
       // deno-lint-ignore no-explicit-any
       const msgUserIds = slice.map((m: any) => String(m.user_id));
-      const usersMap = await petaPengguna(deps, [...memberIds, ...msgUserIds]);
+      // Pesan yang dibalas ikut diambil (termasuk yang di luar jendela 30 pesan) untuk kutipan.
+      // deno-lint-ignore no-explicit-any
+      const replyIds = [...new Set(slice.map((m: any) => m.reply_id).filter(Boolean).map(String))] as string[];
+      const quotedRows = replyIds.length
+        ? await deps.rows(
+          `clan_chat_messages?select=id,user_id,body,deleted_at&clan_id=eq.${enc(clanId)}&id=in.(${replyIds.map(enc).join(",")})&limit=${replyIds.length}`,
+        ).catch(() => [])
+        : [];
+      // deno-lint-ignore no-explicit-any
+      const quotedMap = new Map((quotedRows as any[]).map((r: any) => [String(r.id), r]));
+      // deno-lint-ignore no-explicit-any
+      const quotedUserIds = (quotedRows as any[]).map((r: any) => String(r.user_id));
+      const usersMap = await petaPengguna(deps, [...memberIds, ...msgUserIds, ...quotedUserIds]);
       // deno-lint-ignore no-explicit-any
       const roleMap = new Map(allMembers.map((m: any) => [String(m.user_id), String(m.role)]));
 
       // deno-lint-ignore no-explicit-any
       const items = slice.map((m: any) => {
         const u = usersMap.get(String(m.user_id));
+        const rq = m.reply_id ? quotedMap.get(String(m.reply_id)) : null;
+        const rqUser = rq ? usersMap.get(String(rq.user_id)) : null;
         return {
           id: String(m.id),
           clan_id: String(m.clan_id),
@@ -95,6 +109,9 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
           online: u ? hitungOnline(u.last_seen_at) : false,
           body: String(m.body),
           reply_id: m.reply_id ? String(m.reply_id) : null,
+          reply_name: rq ? String(rqUser?.name ?? "Pengguna") : "",
+          reply_preview: rq ? (rq.deleted_at ? "Pesan dihapus" : String(rq.body ?? "").slice(0, 120)) : "",
+          edited: !!m.edited_at,
           created_at: String(m.created_at),
         };
       });
@@ -143,6 +160,12 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
         throw tidakValid("Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
       }
       const replyId = body.reply_id ? wajibUuid(body.reply_id, "ID pesan balasan") : null;
+      if (replyId) {
+        const target = await deps.rows(
+          `clan_chat_messages?select=id&id=eq.${enc(replyId)}&clan_id=eq.${enc(clanId)}&deleted_at=is.null&limit=1`,
+        );
+        if (!target.length) throw tidakDitemukan("Pesan yang dibalas tidak ditemukan.");
+      }
       const nowIso = new Date().toISOString();
       const id = crypto.randomUUID();
 
@@ -172,6 +195,39 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
 
     // DELETE /clan/:id/chat/:msgId
     const matchDelMsg = path.match(/^\/clan\/([^/]+)\/chat\/([^/]+)$/);
+
+    // PATCH /clan/:id/chat/:msgId — edit pesan sendiri
+    if (matchDelMsg && method === "PATCH") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchDelMsg[1], "ID clan");
+      const msgId = wajibUuid(matchDelMsg[2], "ID pesan");
+
+      const [mem, msgs] = await Promise.all([
+        deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`),
+        deps.rows(`clan_chat_messages?select=id,user_id,deleted_at&id=eq.${enc(msgId)}&clan_id=eq.${enc(clanId)}&limit=1`),
+      ]);
+      if (!mem.length) throw dilarang("Kamu bukan anggota clan ini.");
+      if (!msgs.length || msgs[0].deleted_at) throw tidakDitemukan("Pesan tidak ditemukan.");
+      if (String(msgs[0].user_id) !== me.sub) throw dilarang("Hanya pengirim yang bisa mengedit pesannya.");
+
+      const mutes = await deps.rows(
+        `clan_chat_mutes?select=muted_until&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&muted_until=gt.${enc(new Date().toISOString())}&limit=1`,
+      );
+      if (mutes.length) throw dilarang(`Kamu sedang dibisukan di chat clan hingga ${String(mutes[0].muted_until)}.`);
+
+      const body = await deps.readBody();
+      const text = sanitasiPesan(body.body);
+      if (cariKataKasarClan(text)) {
+        throw tidakValid("Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
+      }
+      await deps.rows(`clan_chat_messages?id=eq.${enc(msgId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ body: text, edited_at: new Date().toISOString() }),
+      });
+      return deps.ok({ ok: true, id: msgId, body: text, edited: true });
+    }
+
     if (matchDelMsg && method === "DELETE") {
       const me = await deps.identify(req);
       wajibLogin(me);
