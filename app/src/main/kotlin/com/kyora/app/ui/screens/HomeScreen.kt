@@ -866,27 +866,27 @@ private fun ChatTicker(
         ) {
             // Foto sedikit lebih besar dan kotaknya dibuat selebar bingkai (±1,9× foto), supaya
             // bingkai selalu utuh dan proporsinya sama dengan di chat.
-            Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
-                UserAvatar(chat.author, size = 36.dp)
+            Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+                UserAvatar(chat.author, size = 32.dp)
             }
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    author.displayName,
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                // Nama + centang biru (Developer/Admin/Premium) di sampingnya, sama seperti di chat.
+                com.kyora.app.ui.components.NamaBercentang(
+                    name = author.displayName,
+                    centang = com.kyora.app.ui.components.warnaCentang(
+                        author.isOwner, author.role, author.tag, author.devTagStyle, author.adminTagStyle, author.id,
+                    ),
+                    fontSize = 13.5f,
                 )
-                // Level + clan (tag, tingkat, warna) di bawah nama, ukurannya diseragamkan.
+                // Level + clan di bawah nama; sedikit lebih kecil dan tingginya dirapatkan.
                 Row(
-                    Modifier.padding(top = 3.dp, bottom = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.padding(top = 2.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    com.kyora.app.ui.components.LevelChip(author.id, fontSize = 10f, tinggi = 20.dp)
-                    if (lencanaClan != null) LencanaClanChip(lencanaClan, tinggiPaksa = 26.dp)
+                    com.kyora.app.ui.components.LevelChip(author.id, fontSize = 9.5f, tinggi = 18.dp)
+                    if (lencanaClan != null) LencanaClanChip(lencanaClan, tinggiPaksa = 22.dp)
                 }
                 if (!chat.deleted && com.kyora.app.data.idGift(chat.body) != null) {
                     com.kyora.app.ui.components.TeksKilau("🎁 Mengirim Gift Premium", fontSize = 11.sp)
@@ -898,7 +898,7 @@ private fun ChatTicker(
                         else -> com.kyora.app.data.censorImageBody(chat.body)
                     },
                     color = KyoraMutedForeground,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
