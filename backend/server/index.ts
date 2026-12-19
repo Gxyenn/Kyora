@@ -143,18 +143,95 @@ const CATALOG_KEY = Deno.env.get("KYORA_CATALOG_KEY") ?? "";
 
 const PORT = Number(Deno.env.get("PORT") ?? 8787);
 
+// Peringatan keras saat konfigurasi membuka celah. Tidak menghentikan server (agar pengujian
+// lokal tetap jalan), tetapi harus terlihat jelas di log produksi.
+if (!API_TOKEN) console.warn("[kyora][KEAMANAN] KYORA_API_TOKEN kosong: lapisan token aplikasi MATI.");
+if (TEST_MODE) console.warn("[kyora][KEAMANAN] KYORA_TEST_MODE=1: siapa pun bisa menyamar lewat x-kyora-test-actor. JANGAN dipakai di produksi.");
+if (!REQUIRE_GOOGLE) console.warn("[kyora][KEAMANAN] KYORA_REQUIRE_GOOGLE=0: identitas dari body diterima tanpa verifikasi. JANGAN dipakai di produksi.");
+if (PANEL_TOKEN && PANEL_TOKEN.length < 32) console.warn("[kyora][KEAMANAN] KYORA_PANEL_TOKEN kurang dari 32 karakter: akses panel dinonaktifkan.");
+
 /* ------------------------------------------------------------------------------- utilitas ---- */
 
 const enc = encodeURIComponent;
 
-const json = (body: unknown, status = 200) =>
+/**
+ * Header keamanan untuk semua balasan JSON. Balasan API tidak pernah boleh di-cache perantara,
+ * ditebak tipenya (nosniff), dibingkai halaman lain, atau membocorkan alamat asal lewat Referer.
+ */
+const HEADER_AMAN: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "cache-control": "no-store",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+};
+
+const json = (body: unknown, status = 200, headerTambahan: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" },
+    headers: { "content-type": "application/json; charset=utf-8", ...HEADER_AMAN, ...headerTambahan },
   });
 
 const ok = (data: unknown) => json({ data });
 const fail = (status: number, message: string) => json({ error: message }, status);
+
+/**
+ * Perbandingan rahasia dengan waktu (hampir) tetap, versi sinkron. Panjang yang berbeda tidak
+ * langsung menghentikan perulangan, jadi lama pembandingan tidak membocorkan isi rahasia.
+ */
+function samaRahasiaSync(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const ea = new TextEncoder().encode(a);
+  const eb = new TextEncoder().encode(b);
+  let beda = ea.length ^ eb.length;
+  const n = Math.max(ea.length, eb.length);
+  for (let i = 0; i < n; i++) beda |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  return beda === 0;
+}
+
+/** Batas ukuran badan JSON. Unggahan gambar 8 MB berbentuk base64 ±11 MB, jadi diberi ruang. */
+const MAKS_BODY_JSON = 12 * 1024 * 1024;
+
+/* ------------------------------------------------------------------------- pembatas laju ---- */
+/**
+ * Pembatas laju per alamat IP (dalam memori, jendela tetap). Melindungi dari banjir permintaan
+ * dan tebak-tebakan token. Batasnya sengaja longgar untuk pemakaian normal (banyak pengguna bisa
+ * berbagi satu IP operator seluler), tetapi ketat untuk rute login.
+ */
+const penghitungLaju = new Map<string, { n: number; mulai: number }>();
+
+/** Benar bila permintaan masih boleh; salah bila sudah melewati [maks] dalam [jendelaMs]. */
+function bolehLaju(kunci: string, maks: number, jendelaMs: number): boolean {
+  const kini = Date.now();
+  if (penghitungLaju.size > 50_000) {
+    for (const [k, v] of penghitungLaju) if (kini - v.mulai > 5 * 60_000) penghitungLaju.delete(k);
+    if (penghitungLaju.size > 50_000) penghitungLaju.clear();
+  }
+  const c = penghitungLaju.get(kunci);
+  if (!c || kini - c.mulai >= jendelaMs) {
+    penghitungLaju.set(kunci, { n: 1, mulai: kini });
+    return true;
+  }
+  c.n++;
+  return c.n <= maks;
+}
+
+/**
+ * Alamat IP klien. `X-Forwarded-For` hanya dipercaya bila koneksi langsung datang dari proksi
+ * lokal/privat; kalau tidak, header itu bisa dipalsukan penyerang untuk menghindari pembatas.
+ */
+function ipKlien(req: Request, info?: { remoteAddr?: unknown }): string {
+  const langsung = String((info?.remoteAddr as { hostname?: string } | undefined)?.hostname ?? "");
+  const proksiPrivat = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd][0-9a-f]{2}:)/i.test(langsung) ||
+    langsung === "localhost";
+  if (proksiPrivat) {
+    const xff = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
+    if (xff) return xff.slice(0, 64);
+  }
+  return langsung || "tidak-diketahui";
+}
 
 /**
  * Terjemahkan galat internal menjadi kalimat Indonesia yang aman ditampilkan aplikasi.
@@ -4044,7 +4121,7 @@ async function identify(
 }
 
 function dariPanel(req: Request): boolean {
-  return PANEL_TOKEN.length >= 32 && req.headers.get("x-kyora-panel") === PANEL_TOKEN;
+  return PANEL_TOKEN.length >= 32 && samaRahasiaSync(req.headers.get("x-kyora-panel") ?? "", PANEL_TOKEN);
 }
 
 /** Akun pemilik yang sudah pernah login; `null` bila belum ada. */
@@ -5357,7 +5434,7 @@ async function samaAmanRahasia(a: string, b: string): Promise<boolean> {
   return beda === 0;
 }
 
-Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
+Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): Promise<Response> => {
   const url = new URL(req.url);
 
   // Rapikan path supaya sama seperti backend Node, sehingga aplikasi tidak perlu tahu bedanya.
@@ -5381,11 +5458,29 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   // `/img` dan `GET /media/<id>` juga dikecualikan: gambar dipanggil langsung oleh pemuat gambar
   // di aplikasi (Coil), yang tidak mengirim header token apa pun. Tanpa pengecualian ini, avatar
   // selalu gagal tampil. Keamanan `/media` bertumpu pada id UUID acak, bukan header.
+  // Pembatas laju per IP, dipasang SEBELUM pemeriksaan token supaya tebakan token pun terbatas.
+  // Panel VPS (token panel sah) dan webhook/cron tidak dibatasi: itu lalu lintas server sendiri.
+  if (!dariPanel(req) && path !== "/webhook/dana" && path !== "/push/scan") {
+    const ip = ipKlien(req, info);
+    const mediaPublik = (method === "GET" || method === "HEAD") && (path === "/img" || path.startsWith("/media/"));
+    // Rute login: ketat, karena memanggil Google dan membuat sesi.
+    if (path === "/session" && method === "POST" && !bolehLaju(`login:${ip}`, 20, 60_000)) {
+      return json({ error: "Terlalu banyak percobaan masuk. Coba lagi sebentar lagi." }, 429, { "retry-after": "60" });
+    }
+    // Gambar/media dimuat banyak sekaligus saat membuka daftar, jadi batasnya terpisah dan lebih longgar.
+    if (!bolehLaju(`${mediaPublik ? "media" : "api"}:${ip}`, mediaPublik ? 1500 : 600, 60_000)) {
+      return json({ error: "Terlalu banyak permintaan. Coba lagi sebentar lagi." }, 429, { "retry-after": "60" });
+    }
+  }
+  // Tebakan token API yang salah dibatasi lebih ketat lagi (10 salah per menit per IP).
   if (
     API_TOKEN && path !== "/push/scan" && path !== "/img" && path !== "/webhook/dana" &&
     !((method === "GET" || method === "HEAD") && path.startsWith("/media/")) &&
-    req.headers.get("x-kyora-token") !== API_TOKEN
+    !samaRahasiaSync(req.headers.get("x-kyora-token") ?? "", API_TOKEN)
   ) {
+    if (!bolehLaju(`tokensalah:${ipKlien(req, info)}`, 10, 60_000)) {
+      return json({ error: "Terlalu banyak percobaan. Coba lagi sebentar lagi." }, 429, { "retry-after": "60" });
+    }
     return fail(401, "Token tidak valid");
   }
 
@@ -5422,8 +5517,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
   // deno-lint-ignore no-explicit-any
   const readBody = async (): Promise<any> => {
+    // Tolak badan terlalu besar SEBELUM dibaca ke memori (mencegah kehabisan memori).
+    const panjangHeader = Number(req.headers.get("content-length") ?? 0);
+    if (Number.isFinite(panjangHeader) && panjangHeader > MAKS_BODY_JSON) {
+      throw new Error("Isi permintaan terlalu besar");
+    }
+    let text = "";
     try {
-      const text = await req.text();
+      text = await req.text();
+    } catch {
+      throw new Error("JSON tidak valid");
+    }
+    // Header bisa dipalsukan atau tidak ada (chunked), jadi ukuran nyata dicek lagi.
+    if (text.length > MAKS_BODY_JSON) throw new Error("Isi permintaan terlalu besar");
+    try {
       return text ? JSON.parse(text) : {};
     } catch {
       throw new Error("JSON tidak valid");
@@ -5891,6 +5998,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           "cache-control": "public, max-age=31536000, immutable",
           etag,
           "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'none'; sandbox",
+          "referrer-policy": "no-referrer",
         },
       });
     }
@@ -5953,11 +6062,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Batas lama dipertahankan: cukup longgar untuk background terkompresi.
       if (bytes.length > 8 * 1024 * 1024) return fail(413, "Gambar terlalu besar (maks 8 MB)");
 
-      const ekstensi = (String(payload.name ?? "").split(".").pop() ?? "jpg")
-        .toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
-      const aman = ekstensi === "png" || ekstensi === "webp" || ekstensi === "gif" ? ekstensi : "jpg";
-      const contentType = aman === "png" ? "image/png" : aman === "webp" ? "image/webp"
-        : aman === "gif" ? "image/gif" : "image/jpeg";
+      // Jenis berkas ditentukan dari ISI (magic bytes), bukan dari nama berkas kiriman klien.
+      // Tanpa ini, HTML/skrip bisa diunggah dengan nama "x.png" lalu disajikan dari layanan gambar.
+      const kepala6 = String.fromCharCode(...bytes.slice(0, 6));
+      const terdeteksi = mimeDariMagic(bytes) ??
+        (kepala6 === "GIF87a" || kepala6 === "GIF89a" ? "image/gif" : null);
+      if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP/GIF yang sah");
+      const aman = terdeteksi === "image/png" ? "png" : terdeteksi === "image/webp" ? "webp"
+        : terdeteksi === "image/gif" ? "gif" : "jpg";
+      const contentType = terdeteksi;
 
       const url = await unggahKeLayananGambar(bytes, namaBerkasLuar(who.sub, aman), contentType);
       if (!url) return fail(502, "Layanan gambar sedang tidak bisa dipakai. Coba lagi sebentar.");
@@ -9265,22 +9378,66 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       } catch {
         return fail(400, "Tautan gambar tidak sah");
       }
-      if (!/^https?:/i.test(asli) || !hostGambar(asli)) {
+      // HTTPS saja dan host harus ada di daftar izin.
+      if (!/^https:/i.test(asli) || !hostGambar(asli)) {
         return fail(400, "Sumber gambar tidak diizinkan");
       }
       try {
-        const upstream = await fetch(asli, { headers: { "user-agent": "Kyora/1.0" } });
-        if (!upstream.ok || !upstream.body) return fail(502, "Gambar tidak bisa dimuat");
+        // Redirect diikuti MANUAL dan tiap tujuan diperiksa ulang terhadap daftar izin. Dengan
+        // `redirect: "follow"` bawaan, host yang diizinkan bisa mengalihkan server ini ke alamat
+        // internal (SSRF) atau ke host mana pun.
+        let tujuan = asli;
+        let upstream: Response | null = null;
+        for (let lompat = 0; lompat <= 3; lompat++) {
+          const r = await fetch(tujuan, {
+            headers: { "user-agent": "Kyora/1.0" },
+            redirect: "manual",
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (r.status >= 300 && r.status < 400) {
+            const lokasi = r.headers.get("location") ?? "";
+            await r.body?.cancel().catch(() => {});
+            let berikut = "";
+            try {
+              berikut = new URL(lokasi, tujuan).toString();
+            } catch {
+              return fail(502, "Gambar tidak bisa dimuat");
+            }
+            if (!/^https:/i.test(berikut) || !hostGambar(berikut)) {
+              return fail(400, "Sumber gambar tidak diizinkan");
+            }
+            tujuan = berikut;
+            continue;
+          }
+          upstream = r;
+          break;
+        }
+        if (!upstream || !upstream.ok || !upstream.body) return fail(502, "Gambar tidak bisa dimuat");
+        // Hanya gambar yang boleh disajikan: HTML/skrip dari host yang diizinkan tidak diteruskan.
+        const tipe = (upstream.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        if (!/^image\/(jpeg|png|webp|gif)$/.test(tipe)) {
+          await upstream.body.cancel().catch(() => {});
+          return fail(415, "Sumber bukan gambar");
+        }
+        const ukuran = Number(upstream.headers.get("content-length") ?? 0);
+        if (Number.isFinite(ukuran) && ukuran > 25 * 1024 * 1024) {
+          await upstream.body.cancel().catch(() => {});
+          return fail(413, "Gambar terlalu besar");
+        }
         return new Response(upstream.body, {
           status: 200,
           headers: {
-            "content-type": upstream.headers.get("content-type") ?? "image/jpeg",
+            "content-type": tipe,
             "cache-control": "public, max-age=86400, s-maxage=604800",
             "access-control-allow-origin": "*",
+            "x-content-type-options": "nosniff",
+            "content-security-policy": "default-src 'none'; sandbox",
+            "referrer-policy": "no-referrer",
           },
         });
       } catch (err) {
-        return fail(502, `Gambar tidak bisa diambil: ${(err as Error).message}`);
+        console.error("[kyora] /img gagal:", (err as Error).message);
+        return fail(502, "Gambar tidak bisa diambil");
       }
     }
 
@@ -10770,7 +10927,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /** Pemindaian berkala (dipanggil penjadwal, bukan aplikasi). */
     if (path === "/push/scan" && (method === "POST" || method === "GET")) {
       const kunci = req.headers.get("x-kyora-cron") ?? "";
-      if (!CRON_TOKEN || kunci !== CRON_TOKEN) return fail(401, "Tidak diizinkan");
+      if (!CRON_TOKEN || !samaRahasiaSync(kunci, CRON_TOKEN)) return fail(401, "Tidak diizinkan");
       return ok(await pushScanSekali());
     }
 
