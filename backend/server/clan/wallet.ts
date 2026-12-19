@@ -32,6 +32,12 @@ export const penanganWallet: PenanganRute = async (k: KonteksClan) => {
       const idempotencyKey = body.idempotency_key ? String(body.idempotency_key).trim().slice(0, 120) : null;
       const note = String(body.note ?? "").trim().slice(0, 200);
 
+      // Developer utama berstatus Kyrstal tak terbatas di aplikasi, tetapi fungsi SQL mengecek
+      // saldo asli. Kekurangannya dilengkapi dulu supaya donasi tidak ditolak "saldo tidak cukup".
+      if (deps.adalahDevUtama?.(me) && deps.lengkapiSaldoDevUtama) {
+        await deps.lengkapiSaldoDevUtama(me.sub, amount);
+      }
+
       const res = cekRpcOk(
         await deps.rpcJson("kyora_clan_donate", {
           p_actor: me.sub,

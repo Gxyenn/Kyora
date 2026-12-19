@@ -209,9 +209,9 @@ fun KyoraVideoPlayer(
     servers: List<com.kyora.app.data.VideoServer> = emptyList(),
     serverTerpilih: Int = 1,
     onSelectServer: (Int) -> Unit = {},
-    /** Penyedia server aktif; menentukan header cadangan (Kuramanime / Tsukuyomi). */
+    /** Penyedia server aktif; header cadangan di kode hanya ada untuk Kuramanime. */
     penyedia: String = "",
-    /** Sub-provider server aktif (Anikoto Vidstream/HD-2, VidPlay, KickAssAnime, Icarus, dsb.). */
+    /** Sub-provider server aktif (hanya informasi, tidak memengaruhi header). */
     subPenyedia: String = "",
     /** Daftar track subtitle (`.vtt`/`.srt`) beserta `subtitle.headers` dinamis. */
     subtitles: List<SubtitleTrack> = emptyList(),
@@ -636,7 +636,7 @@ fun KyoraVideoPlayer(
                 // header cadangan (Referer situs asli) sebelum menyerah ke layar error.
                 if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
                     !PlayerHub.headerPaksa &&
-                    (PlayerHub.penyediaKurama() || PlayerHub.penyediaTsukuyomi())
+                    PlayerHub.penyediaKurama()
                 ) {
                     PlayerHub.paksaHeaderCadangan()
                     playerError = null

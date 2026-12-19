@@ -35,6 +35,13 @@ export interface ClanDeps {
   push?: (userId: string, judul: string, isi: string, data?: Record<string, string>) => Promise<void>;
   /** Tulis ulang URL gambar/stiker di badan pesan menjadi tautan proksi (opsional; tidak ada di tes). */
   proksikanGambar?: (body: string) => string;
+  /** Apakah identitas ini Developer utama (Kyrstal tak terbatas). Opsional; kosong = bukan. */
+  adalahDevUtama?: (u: Identitas) => boolean;
+  /**
+   * Lengkapi saldo Kyrstal Developer utama sebesar kekurangannya, supaya fungsi SQL yang mengecek
+   * saldo asli tidak menolak. Opsional; tidak ada di tes.
+   */
+  lengkapiSaldoDevUtama?: (userId: string, butuh: number) => Promise<void>;
 }
 
 /** Konteks satu permintaan yang diserahkan `index.ts` ke modul Clan. */

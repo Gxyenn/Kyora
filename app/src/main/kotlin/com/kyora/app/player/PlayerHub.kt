@@ -78,61 +78,23 @@ object PlayerHub {
     private var subtitleHeadersByUrl: Map<String, Map<String, String>> = emptyMap()
 
     /**
-     * Penyedia server video yang sedang dipakai ("Kuramanime", "Tsukuyomi", "Anikoto", …).
-     * Referer/Origin cadangan milik Kuramanime hanya dipakai untuk Kuramanime; Tsukuyomi dan
-     * sub-provider-nya memakai `stream.headers` / `subtitle.headers` secara dinamis dengan
-     * pelengkap Referer + Origin + User-Agent per provider untuk `.m3u8`, segmen HLS, dan `.vtt`.
+     * Penyedia server video yang sedang dipakai. Satu-satunya header cadangan yang ditulis di
+     * kode adalah milik Kuramanime; server lain hanya memakai `stream.headers` /
+     * `subtitle.headers` dari API, tanpa pasangan Referer/Origin bawaan di aplikasi.
      */
     @Volatile
     var penyedia: String = ""
 
-    /** Nama sub-provider / nama server / URL stream aktif (untuk resolusi header Tsukuyomi). */
+    /** Sub-provider / nama server aktif (hanya informasi, tidak memengaruhi header). */
     @Volatile
     var subPenyedia: String = ""
 
     @Volatile
     var activeStreamUrl: String = ""
 
-    fun penyediaTsukuyomi(): Boolean {
-        val gabungan = "$penyedia $subPenyedia $activeStreamUrl".lowercase()
-        return listOf(
-            "tsukuyomi", "tsukoyomi", "anikoto", "vidstream", "vidplay", "hd-2",
-            "kickass", "icarus", "crystaldrift", "megaplay", "vidtube", "krussdomi", "ultracloud",
-        ).any { gabungan.contains(it) }
-    }
-
+    /** Benar bila server aktif adalah Kuramanime (atau belum diketahui, yang dianggap Kuramanime). */
     fun penyediaKurama(): Boolean =
-        !penyediaTsukuyomi() && (penyedia.isBlank() || penyedia.contains("kurama", ignoreCase = true))
-
-    /**
-     * Pasangan `(Referer, Origin)` khusus provider Tsukuyomi & subtitle Crystaldrift:
-     *  - Anikoto (Vidstream / HD-2): Referer `https://megaplay.buzz/` + Origin `https://megaplay.buzz`
-     *  - Anikoto (VidPlay) & Subtitle Crystaldrift: Referer `https://vidtube.site/` + Origin `https://vidtube.site`
-     *  - KickAssAnime: Referer `https://krussdomi.com/` + Origin `https://krussdomi.com`
-     *  - Icarus: Referer `https://ultracloud.cc/` + Origin `https://ultracloud.cc`
-     */
-    private fun pasanganHeaderTsukuyomi(
-        providerHint: String,
-        urlHint: String,
-        isSubtitle: Boolean,
-    ): Pair<String, String>? {
-        val h = "$providerHint $urlHint".lowercase()
-        return when {
-            h.contains("crystaldrift") || h.contains("vidtube") || h.contains("vidplay") ->
-                "https://vidtube.site/" to "https://vidtube.site"
-            h.contains("krussdomi") || h.contains("kickass") ->
-                "https://krussdomi.com/" to "https://krussdomi.com"
-            h.contains("ultracloud") || h.contains("icarus") ->
-                "https://ultracloud.cc/" to "https://ultracloud.cc"
-            h.contains("megaplay") || h.contains("vidstream") || h.contains("hd-2") || h.contains("hd2") ->
-                "https://megaplay.buzz/" to "https://megaplay.buzz"
-            isSubtitle && penyediaTsukuyomi() ->
-                "https://vidtube.site/" to "https://vidtube.site"
-            h.contains("anikoto") ->
-                "https://megaplay.buzz/" to "https://megaplay.buzz"
-            else -> null
-        }
-    }
+        penyedia.isBlank() || penyedia.contains("kurama", ignoreCase = true)
 
     private fun originDariUrl(urlAtauReferer: String): String? {
         val parsed = urlAtauReferer.trim().toHttpUrlOrNull() ?: return null
@@ -160,19 +122,9 @@ object PlayerHub {
                     pathLower.endsWith(".srt") ||
                     pathLower.endsWith(".ass")
                 val targetProps = if (isSub) {
-                    requestProperties(
-                        headers = subMatch ?: emptyMap(),
-                        urlHint = urlStr,
-                        providerHint = "$penyedia $subPenyedia",
-                        isSubtitle = true,
-                    )
+                    requestProperties(headers = subMatch ?: emptyMap(), isSubtitle = true)
                 } else {
-                    requestProperties(
-                        headers = streamHeaders,
-                        urlHint = "$activeStreamUrl $urlStr",
-                        providerHint = "$penyedia $subPenyedia",
-                        isSubtitle = false,
-                    )
+                    requestProperties(headers = streamHeaders, isSubtitle = false)
                 }
                 val builder = asli.newBuilder()
                 // Bersihkan duplikat huruf besar/kecil agar Referer, Origin, dan User-Agent konsisten
@@ -234,8 +186,6 @@ object PlayerHub {
     /** Header yang benar-benar dikirim ke server video (untuk diagnosis di layar error). */
     fun headerAktif(): Map<String, String> = requestProperties(
         headers = streamHeaders,
-        urlHint = activeStreamUrl,
-        providerHint = "$penyedia $subPenyedia",
         isSubtitle = false,
     )
 
@@ -248,8 +198,6 @@ object PlayerHub {
     /** Susun properti permintaan dari header dinamis (`stream.headers` / `subtitle.headers`). */
     private fun requestProperties(
         headers: Map<String, String>,
-        urlHint: String = activeStreamUrl,
-        providerHint: String = "$penyedia $subPenyedia",
         isSubtitle: Boolean = false,
     ): Map<String, String> {
         val props = LinkedHashMap<String, String>()
@@ -273,14 +221,9 @@ object PlayerHub {
             set("Origin", ApiConfig.STREAM_FALLBACK_REFERER.trimEnd('/'), headerPaksa)
             if (headerPaksa) set("User-Agent", ApiConfig.STREAM_FALLBACK_USER_AGENT, true)
         } else {
-            // Tsukuyomi & sub-provider: utamakan stream.headers / subtitle.headers dinamis,
-            // lalu lengkapi pasangan Referer + Origin per provider (segmen KickAssAnime dsb wajib Origin).
-            val pasangan = pasanganHeaderTsukuyomi(providerHint, urlHint, isSubtitle)
-            if (pasangan != null) {
-                set("Referer", pasangan.first, headerPaksa)
-                set("Origin", pasangan.second, headerPaksa)
-                if (headerPaksa) set("User-Agent", ApiConfig.STREAM_FALLBACK_USER_AGENT, true)
-            }
+            // Selain Kuramanime: hanya header dinamis dari API (stream.headers / subtitle.headers).
+            // Tidak ada Referer/Origin bawaan di kode; kalau salah satunya kosong, dilengkapi dari
+            // pasangannya supaya permintaan tetap konsisten.
             val refAktif = get("Referer")
             val orgAktif = get("Origin")
             if (refAktif != null && orgAktif == null) {

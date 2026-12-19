@@ -3545,6 +3545,20 @@ const actorIsOwner = (a: any) =>
   !!a && OWNER_EMAILS.has(String(a.email ?? "").trim().toLowerCase());
 
 /**
+ * Developer utama punya Kyrstal tak terbatas, tetapi fungsi SQL (donasi clan, dll.) mengecek saldo
+ * asli di `user_kyrstal`. Baris dipastikan ada, lalu saldo dinaikkan HANYA sebesar kekurangannya
+ * (`butuh`), jadi saldo tidak membengkak dan `total_didapat` tidak disentuh.
+ */
+async function lengkapiSaldoDevUtama(userId: string, butuh: number): Promise<void> {
+  if (!userId || !Number.isFinite(butuh) || butuh < 1) return;
+  await dbGift(async (tx) => {
+    await tx`INSERT INTO public.user_kyrstal (user_id) VALUES (${userId}) ON CONFLICT (user_id) DO NOTHING`;
+    await tx`UPDATE public.user_kyrstal SET saldo = ${butuh}, updated_at = now()
+              WHERE user_id = ${userId} AND saldo < ${butuh}`;
+  });
+}
+
+/**
  * Siapa yang boleh membuka panel Developer: pemilik asli, ATAU admin yang diberi akses oleh
  * pemilik (`is_developer`). Pemberian akses itu hanya bisa dilakukan pemilik.
  */
@@ -5556,7 +5570,7 @@ Deno.serve({ port: PORT }, async (req: Request, info?: Deno.ServeHandlerInfo): P
       path,
       method,
       q,
-      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); }, proksikanGambar },
+      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); }, proksikanGambar, adalahDevUtama: (u) => actorIsOwner(u), lengkapiSaldoDevUtama },
     });
     if (balasanClan) return balasanClan;
 
