@@ -267,7 +267,7 @@ internal fun HeroClanCard(
 }
 
 @Composable
-private fun StatHero(nilai: String, label: String, modifier: Modifier = Modifier) {
+internal fun StatHero(nilai: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(nilai, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(label, color = KyoraMutedForeground, fontSize = 10.sp, maxLines = 1)

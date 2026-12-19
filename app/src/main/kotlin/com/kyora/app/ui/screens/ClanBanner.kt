@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -1009,7 +1010,9 @@ fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 10.5f, tinggiPaksa: 
 }
 
 /**
- * Banner Clan ringkas: sampul (bila ada), badge clan lengkung, nama, level, dan jumlah anggota.
+ * Banner Clan ringkas — versi **terpotong** dari [HeroClanCard] (kartu di Clan Saya): permukaan
+ * kaca beraksen yang sama, badge + nama + "Lv · tingkat · kebijakan", dan baris stat. Yang dibuang:
+ * deskripsi, avatar kontributor, serta label EXP/progres panjang.
  */
 @Composable
 internal fun BannerClanProfil(
@@ -1020,54 +1023,46 @@ internal fun BannerClanProfil(
     keteranganXp: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    val bentuk = RoundedCornerShape(22.dp)
+    val bentuk = RoundedCornerShape(24.dp)
     val aksen = warnaIdentitasClan(clan)
-    val tierLvl = tierDariLevel(level)
+    val kebijakan = if (clan.joinPolicy == "invite") "Undangan" else "Terbuka"
     Column(
         modifier
             .fillMaxWidth()
-            .clip(bentuk)
-            .background(ClanKaca)
+            .bannerKacaClan(bentuk, aksen)
             .then(if (onClick != null) Modifier.kyoraClickable(onClick = onClick) else Modifier),
     ) {
         if (clan.bannerUrl.isNotBlank()) {
-            val kilau = if (isReduceMotion()) Modifier else Modifier.kilauBanner(ClanUngu)
-            Box(Modifier.fillMaxWidth().height(100.dp).then(kilau)) {
+            Box(Modifier.fillMaxWidth().height(80.dp)) {
                 AsyncImage(
                     model = clan.bannerUrl,
                     contentDescription = clan.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(100.dp),
+                    modifier = Modifier.fillMaxWidth().height(80.dp),
                 )
-            }
-        } else {
-            Box(
-                Modifier.fillMaxWidth().height(68.dp).bannerKacaClan(RoundedCornerShape(0.dp)),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(
-                    ClanIcons.ClanCrestActive,
-                    contentDescription = null,
-                    tint = ClanUngu.copy(alpha = 0.70f),
-                    modifier = Modifier.padding(end = 20.dp).size(46.dp),
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(80.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color(0xCC12101F)))),
                 )
             }
         }
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 LencanaClanBadge(
                     tag = clan.tag,
-                    tier = tierLvl,
+                    tier = tierDariLevel(level),
                     warnaHex = clan.equippedColorHex,
                     emblem = clan.equippedEmblemIcon,
-                    tinggi = 39.dp,
+                    tinggi = 41.dp,
                     level = level,
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         clan.name,
                         color = KyoraForeground,
@@ -1076,17 +1071,27 @@ internal fun BannerClanProfil(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        "Lv $level · ${namaTingkatLevelClan(level)} · ${clan.memberCount}/${clan.maxMembers} anggota",
-                        color = KyoraMutedForeground,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Lv $level", color = KyoraGold, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            " · ${namaTingkatLevelClan(level)} · $kebijakan",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatHero("Lv $level", "Level", Modifier.weight(1f))
+                StatHero("${clan.memberCount}/${clan.maxMembers}", "Anggota", Modifier.weight(1f))
+                StatHero(formatRupiah(clan.totalXp), "Total EXP", Modifier.weight(1f))
+            }
             if (progres != null) {
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
-                    Box(Modifier.fillMaxWidth(progres.coerceIn(0f, 1f)).height(6.dp).background(aksen))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))) {
+                    Box(Modifier.fillMaxWidth(progres.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(50)).background(aksen))
                 }
             }
             if (keteranganXp != null) {
