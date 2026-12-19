@@ -93,7 +93,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private enum class ClanAtasTab { BERANDA, GACHA }
+private enum class ClanAtasTab { BERANDA, JELAJAH, GACHA }
 
 /** Ubah timestamp ISO server menjadi kalimat relatif ("2 jam lalu"). */
 internal fun waktuRelatifIso(iso: String): String {
@@ -257,6 +257,7 @@ fun ClanHubScreen(
                 SegmentedTabClan(
                     items = listOf(
                         ClanAtasTab.BERANDA.name to "Beranda",
+                        ClanAtasTab.JELAJAH.name to "Daftar Clan",
                         ClanAtasTab.GACHA.name to "Gacha",
                     ),
                     selected = tab.name,
@@ -279,6 +280,17 @@ fun ClanHubScreen(
                             onOpenDetail = { detailClanId = it },
                             onOpenKelola = { showKelola = true },
                             onChanged = { refreshKey++ },
+                        )
+                        // Daftar semua clan tetap bisa dilihat walau sudah punya clan (tanpa tombol buat/gabung).
+                        ClanAtasTab.JELAJAH -> ClanBerandaTab(
+                            api = api,
+                            myData = aktif,
+                            myLoading = false,
+                            myError = null,
+                            onRetryMy = { refreshKey++ },
+                            onOpenClan = { cid -> detailClanId = cid },
+                            onJoinedOrChanged = { refreshKey++ },
+                            onOpenCreate = { showCreateDialog = true },
                         )
                         ClanAtasTab.GACHA -> ClanGachaTab(
                             api = api,
@@ -333,6 +345,8 @@ private fun ClanBerandaTab(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Sudah punya clan: daftar tetap tampil, tapi tanpa ajakan buat clan, undangan, dan tombol gabung.
+    val punyaClan = myData?.clan != null
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("level") }
     var listLoading by remember { mutableStateOf(true) }
@@ -376,7 +390,9 @@ private fun ClanBerandaTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp + RuangBawah.mini),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (myLoading) {
+        if (punyaClan) {
+            // Tidak ada kartu onboarding untuk anggota clan.
+        } else if (myLoading) {
             item { ClanSkeletonList(1) }
         } else if (myError != null) {
             item {
@@ -392,7 +408,7 @@ private fun ClanBerandaTab(
             item { ClanOnboardingCard(config = config, onOpenCreate = onOpenCreate) }
         }
 
-        if (invites.isNotEmpty()) {
+        if (!punyaClan && invites.isNotEmpty()) {
             item {
                 Text(
                     "UNDANGAN MASUK (${invites.size})",
@@ -460,6 +476,7 @@ private fun ClanBerandaTab(
                     nomor = idx + 1,
                     clan = c,
                     milikku = myData?.clan?.id == c.id,
+                    bisaGabung = !punyaClan,
                     onClick = { onOpenClan(c.id) },
                     onJoin = {
                         scope.launch {
@@ -513,6 +530,7 @@ private fun KartuClanBrowse(
     milikku: Boolean,
     onClick: () -> Unit,
     onJoin: () -> Unit,
+    bisaGabung: Boolean = true,
 ) {
     val penuh = clan.memberCount >= clan.maxMembers
     val badge = when {
@@ -591,7 +609,7 @@ private fun KartuClanBrowse(
                 .kyoraClickable {
                     when {
                         milikku || penuh -> onClick()
-                        clan.joinPolicy == "open" -> onJoin()
+                        clan.joinPolicy == "open" && bisaGabung -> onJoin()
                         else -> onClick()
                     }
                 }

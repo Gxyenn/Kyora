@@ -994,8 +994,8 @@ fun LencanaClanBadge(
  * Ukurannya disesuaikan agar jelas terbaca dan tidak kekecilan di samping nama / badge peran.
  */
 @Composable
-fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 10.5f) {
-    val tinggi = (fontSize * 2.85f).coerceIn(30f, 46f).dp
+fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 10.5f, tinggiPaksa: androidx.compose.ui.unit.Dp? = null) {
+    val tinggi = tinggiPaksa ?: (fontSize * 2.85f).coerceIn(30f, 46f).dp
     LencanaClanBadge(
         tag = lencana.tag,
         tier = lencana.tier.ifBlank { "bulat" },

@@ -913,8 +913,9 @@ private fun RoleChips(
             giveawayRank = giveawayRank,
             rataTengah = true,
             tampilkanSemuaLencana = true,
+            tinggiSeragam = 26.dp,
             lencanaTambahan = {
-                LevelChip(userId = userId, fontSize = 13f, xpOverride = xp, ikonExtra = 8f)
+                LevelChip(userId = userId, fontSize = 12.5f, xpOverride = xp, ikonExtra = 8.5f)
             },
         )
         return

@@ -320,6 +320,11 @@ fun LencanaPeran(
     tampilkanSemuaLencana: Boolean = false,
     /** Lencana tambahan di baris utama (mis. LevelChip di halaman Profil). */
     lencanaTambahan: (@Composable () -> Unit)? = null,
+    /**
+     * Bila diisi, semua badge utama (pita peran, badge clan) digambar setinggi ini supaya rata.
+     * Pemanggil menyamakan sendiri [lencanaTambahan] (mis. LevelChip) ke tinggi yang sama.
+     */
+    tinggiSeragam: Dp? = null,
 ) {
     val ukuran = fontSize.coerceAtLeast(9.5f)
     val catatan = com.kyora.app.data.ProfilLencana[userId]
@@ -379,14 +384,14 @@ fun LencanaPeran(
                         TagDevBanner(
                             style = gayaTagDev(gaya),
                             teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
-                            fontSize = ukuran,
+                            fontSize = tinggiSeragam?.let { it.value - 7f } ?: ukuran,
                             tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
                         )
                     }
                 }
                 if (lencanaClan != null) {
                     Box(Modifier.align(Alignment.CenterVertically)) {
-                        com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = ukuran)
+                        com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = ukuran, tinggiPaksa = tinggiSeragam)
                     }
                 }
                 if (lencanaTambahan != null) {
