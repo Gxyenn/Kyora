@@ -2096,6 +2096,20 @@ async function sisaJatahHariIni(userId: string, batas?: BatasGift): Promise<numb
   return Math.max(0, b.klaimHari - await hariDiterimaHariIni(userId, b));
 }
 
+/**
+ * Apakah akun ini pernah membeli Premium lewat fitur Premium? Dihitung dari transaksi yang sudah
+ * disetujui di `premium_requests` (satu-satunya tempat pembelian dicatat). Premium dari gift atau
+ * klaim giveaway tidak menulis ke tabel ini, jadi tidak ikut dihitung.
+ */
+async function pernahBeliPremium(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  const [ada] = await tursoWajib().sql([{
+    sql: "SELECT 1 AS ada FROM premium_requests WHERE user_id = ? AND status = 'approved' LIMIT 1",
+    args: [userId],
+  }]);
+  return ada.length > 0;
+}
+
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
 async function klaimGift(id: string, userId: string): Promise<{ jam: number; hari: number } | { galat: string }> {
   const t = tursoWajib();
@@ -2114,13 +2128,15 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number; har
   if (Number(g.claimed) >= Number(g.slots)) return { galat: "Kuota giveaway sudah habis" };
   if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
-  // Giveaway hanya untuk akun yang pernah Premium (masa aktif tercatat di `premium_until`, tetap
-  // ada setelah kedaluwarsa), plus admin/Developer. Akun yang belum pernah Premium tidak bisa klaim.
+  // Giveaway hanya untuk akun yang BENAR-BENAR pernah membeli Premium lewat fitur Premium
+  // (transaksi `premium_requests` berstatus 'approved', baik approve manual maupun DANA otomatis),
+  // plus admin/Developer. `premium_until` sengaja TIDAK dipakai: nilainya juga terisi dari
+  // gift/klaim giveaway sebelumnya, sehingga akun yang hanya pernah dapat gift ikut lolos.
   // deno-lint-ignore no-explicit-any
-  const akun = (await rows<any>(`users?select=email,role,is_developer,premium_until&id=eq.${enc(userId)}&limit=1`))[0];
-  const pernahPremium = !!akun && (!!akun.premium_until || resolveRole(akun.email, akun.role) === "admin" || isDeveloperRow(akun));
-  if (!pernahPremium) {
-    return { galat: "Claim giveaway khusus akun yang pernah Premium. Beli Premium sekali untuk membukanya." };
+  const akun = (await rows<any>(`users?select=email,role,is_developer&id=eq.${enc(userId)}&limit=1`))[0];
+  const staf = !!akun && (resolveRole(akun.email, akun.role) === "admin" || isDeveloperRow(akun));
+  if (!staf && !(await pernahBeliPremium(userId))) {
+    return { galat: "Claim giveaway khusus akun yang pernah membeli Premium lewat fitur Premium. Gift dan klaim sebelumnya tidak dihitung." };
   }
 
   // Klaim ditutup bila sisa Premium penerima sudah mencapai batas (bawaan 30 hari, 0 = nonaktif).
