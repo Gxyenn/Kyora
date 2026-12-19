@@ -35,6 +35,10 @@ export interface ClanDeps {
   push?: (userId: string, judul: string, isi: string, data?: Record<string, string>) => Promise<void>;
   /** Tulis ulang URL gambar/stiker di badan pesan menjadi tautan proksi (opsional; tidak ada di tes). */
   proksikanGambar?: (body: string) => string;
+  /** Apakah akun berhak Premium (foto & stiker chat khusus Premium); kosong = tidak dicek (tes). */
+  berhakPremium?: (userId: string) => Promise<boolean>;
+  /** Pesan penolakan untuk akun non-Premium. */
+  pesanLampiranPremium?: string;
 }
 
 /** Konteks satu permintaan yang diserahkan `index.ts` ke modul Clan. */
