@@ -31,6 +31,50 @@ export function sanitasiPesan(raw: unknown): string {
   return clean;
 }
 
+const MAKS_FOTO_CLAN = 2;
+const URL_LAMPIRAN = /^https:\/\/[^\s|<>"']+$/i;
+
+/** Ringkasan satu pesan untuk kutipan balasan (foto/stiker tidak menampilkan URL). */
+export function cuplikanPesan(body: string): { teks: string; foto: boolean } {
+  const t = String(body ?? "").trim();
+  if (t.startsWith("#stk ")) return { teks: "Stiker", foto: false };
+  if (t.startsWith("#imgs ") || t.startsWith("#img ")) {
+    const caption = t.startsWith("#imgs ") ? t.split("\n").slice(1).join("\n").trim() : "";
+    return { teks: caption.slice(0, 120), foto: true };
+  }
+  return { teks: t.slice(0, 120), foto: false };
+}
+
+/**
+ * Susun badan pesan dari isian klien.
+ *  • `#stk <url>` = stiker (tanpa teks lain).
+ *  • `#imgs <url>|<url>` + baris berikutnya = keterangan (maks 2 foto).
+ *  • selain itu = teks biasa.
+ * Hanya URL https tanpa spasi yang diterima; kata kasar hanya diperiksa pada keterangan/teks.
+ */
+export function susunBadanPesan(raw: unknown): { body: string; teksUntukFilter: string } {
+  const mentah = String(raw ?? "").replace(/\r\n/g, "\n").trim();
+  if (mentah.startsWith("#stk ")) {
+    const url = mentah.slice(5).trim();
+    if (!URL_LAMPIRAN.test(url) || url.length > 600) throw tidakValid("Stiker tidak valid.");
+    return { body: `#stk ${url}`, teksUntukFilter: "" };
+  }
+  if (mentah.startsWith("#imgs ")) {
+    const [kepala, ...sisa] = mentah.split("\n");
+    const urls = kepala.slice(6).split("|").map((u) => u.trim()).filter(Boolean);
+    if (!urls.length || urls.length > MAKS_FOTO_CLAN || !urls.every((u) => URL_LAMPIRAN.test(u))) {
+      throw tidakValid(`Foto tidak valid (maks ${MAKS_FOTO_CLAN} foto).`);
+    }
+    const caption = sisa.join("\n").replace(/<[^>]*>/g, "").trim();
+    if (caption.length > 500) throw tidakValid("Keterangan foto maksimal 500 karakter.");
+    const body = `#imgs ${urls.join("|")}` + (caption ? `\n${caption}` : "");
+    if (body.length > 1000) throw tidakValid("Lampiran terlalu panjang.");
+    return { body, teksUntukFilter: caption };
+  }
+  const text = sanitasiPesan(raw);
+  return { body: text, teksUntukFilter: text };
+}
+
 export const penanganChat: PenanganRute = async (k: KonteksClan) => {
   const { req, path, method, q, deps } = k;
 
@@ -107,10 +151,11 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
           admin_tag_style: u ? String(u.admin_tag_style ?? "") : "",
           avatar_frame: u ? String(u.avatar_frame ?? "") : "",
           online: u ? hitungOnline(u.last_seen_at) : false,
-          body: String(m.body),
+          body: deps.proksikanGambar ? deps.proksikanGambar(String(m.body)) : String(m.body),
           reply_id: m.reply_id ? String(m.reply_id) : null,
           reply_name: rq ? String(rqUser?.name ?? "Pengguna") : "",
-          reply_preview: rq ? (rq.deleted_at ? "Pesan dihapus" : String(rq.body ?? "").slice(0, 120)) : "",
+          reply_preview: rq ? (rq.deleted_at ? "Pesan dihapus" : cuplikanPesan(String(rq.body ?? "")).teks) : "",
+          reply_is_foto: rq && !rq.deleted_at ? cuplikanPesan(String(rq.body ?? "")).foto : false,
           edited: !!m.edited_at,
           created_at: String(m.created_at),
         };
@@ -155,8 +200,8 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
       }
 
       const body = await deps.readBody();
-      const text = sanitasiPesan(body.body);
-      if (cariKataKasarClan(text)) {
+      const { body: text, teksUntukFilter } = susunBadanPesan(body.body);
+      if (teksUntukFilter && cariKataKasarClan(teksUntukFilter)) {
         throw tidakValid("Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
       }
       const replyId = body.reply_id ? wajibUuid(body.reply_id, "ID pesan balasan") : null;
@@ -205,10 +250,11 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
 
       const [mem, msgs] = await Promise.all([
         deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`),
-        deps.rows(`clan_chat_messages?select=id,user_id,deleted_at&id=eq.${enc(msgId)}&clan_id=eq.${enc(clanId)}&limit=1`),
+        deps.rows(`clan_chat_messages?select=id,user_id,body,deleted_at&id=eq.${enc(msgId)}&clan_id=eq.${enc(clanId)}&limit=1`),
       ]);
       if (!mem.length) throw dilarang("Kamu bukan anggota clan ini.");
       if (!msgs.length || msgs[0].deleted_at) throw tidakDitemukan("Pesan tidak ditemukan.");
+      if (String(msgs[0].body ?? "").trim().startsWith("#stk ")) throw tidakValid("Stiker tidak bisa diedit.");
       if (String(msgs[0].user_id) !== me.sub) throw dilarang("Hanya pengirim yang bisa mengedit pesannya.");
 
       const mutes = await deps.rows(
@@ -217,10 +263,14 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
       if (mutes.length) throw dilarang(`Kamu sedang dibisukan di chat clan hingga ${String(mutes[0].muted_until)}.`);
 
       const body = await deps.readBody();
-      const text = sanitasiPesan(body.body);
-      if (cariKataKasarClan(text)) {
+      const teksBaru = sanitasiPesan(body.body);
+      if (cariKataKasarClan(teksBaru)) {
         throw tidakValid("Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
       }
+      // Pesan bergambar: header foto dipertahankan, hanya keterangannya yang berubah.
+      const lama = String(msgs[0].body ?? "").trim();
+      const text = lama.startsWith("#imgs ") ? `${lama.split("\n")[0]}\n${teksBaru}` : teksBaru;
+      if (text.length > 1000) throw tidakValid("Pesan terlalu panjang.");
       await deps.rows(`clan_chat_messages?id=eq.${enc(msgId)}`, {
         method: "PATCH",
         body: JSON.stringify({ body: text, edited_at: new Date().toISOString() }),

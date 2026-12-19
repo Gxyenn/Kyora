@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.ClanApi
+import com.kyora.app.data.InboxItem
+import com.kyora.app.ui.components.insetChatBawah
 import com.kyora.app.data.ClanChatMsg
 import com.kyora.app.data.ClanJoinRequestItem
 import com.kyora.app.data.ClanSettings
@@ -163,7 +166,6 @@ internal fun ClanChatTab(
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var onlineCount by remember { mutableIntStateOf(0) }
     var messages by remember { mutableStateOf<List<ClanChatMsg>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -173,6 +175,30 @@ internal fun ClanChatTab(
     var sorotId by remember { mutableStateOf<String?>(null) }
     var sorotToken by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
+    val panelStiker = com.kyora.app.ui.components.rememberPanelStiker()
+    val lampiran = remember { mutableStateListOf<com.kyora.app.ui.components.Lampiran>() }
+    var galat by remember { mutableStateOf<String?>(null) }
+    com.kyora.app.ui.components.UnggahOtomatis(lampiran, KyoraApplication.repo.cloud)
+    val semuaTerunggah = lampiran.all { it.url != null }
+
+    // Pemilih foto: maksimal 2 per pesan, ukuran dicek sebelum diunggah.
+    val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val sisa = (MAKS_FOTO_CLAN - lampiran.size).coerceAtLeast(0)
+        if (sisa == 0) {
+            galat = "Maksimal $MAKS_FOTO_CLAN foto dalam satu pesan."
+            return@rememberLauncherForActivityResult
+        }
+        uris.distinct().filter { u -> lampiran.none { it.uri == u } }.take(sisa).forEach { uri ->
+            val ukuran = ImageUpload.sizeOf(ctx, uri)
+            if (ukuran > ImageUpload.MAKS_BYTE) {
+                galat = "Ada foto yang terlalu besar, jadi tidak dilampirkan."
+            } else {
+                lampiran.add(com.kyora.app.ui.components.Lampiran(uri = uri, ukuran = ukuran))
+            }
+        }
+        if (uris.size > sisa) galat = "Hanya $MAKS_FOTO_CLAN foto pertama yang dilampirkan."
+    }
 
     if (!isMember) {
         ClanStateCard(
@@ -185,8 +211,7 @@ internal fun ClanChatTab(
 
     LaunchedEffect(clanId, refreshKey) {
         while (true) {
-            api.getChat(clanId).onSuccess { (online, list) ->
-                onlineCount = online
+            api.getChat(clanId).onSuccess { (_, list) ->
                 messages = list
                 error = null
                 loading = false
@@ -220,28 +245,6 @@ internal fun ClanChatTab(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(ClanIcons.ClanChatActive, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Chat Clan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-            Text(
-                "$onlineCount online",
-                color = KyoraSuccess,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraSuccess.copy(alpha = 0.14f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 loading -> ClanSkeletonList(4)
@@ -287,27 +290,32 @@ internal fun ClanChatTab(
                             authorFrameStyle = m.avatarFrame,
                             authorPublicId = m.publicId,
                             tema = com.kyora.app.data.ThemeStore.aktif.value,
-                            images = emptyList(),
-                            caption = m.body,
+                            images = m.images,
+                            caption = m.caption,
+                            sticker = m.sticker,
                             createdAt = isoKeMillis(m.createdAt),
                             dariAku = sendiri,
                             tampilkanIdentitas = lebihLama?.userId != m.userId,
                             replyId = m.replyId,
                             replyName = kutipan?.name ?: m.replyName,
-                            replyPreview = kutipan?.body ?: m.replyPreview.ifBlank { "Pesan" },
+                            replyPreview = kutipan?.let { cuplikanClan(it) } ?: m.replyPreview.ifBlank { "Pesan" },
+                            replyIsFoto = (kutipan?.images?.isNotEmpty() == true) || (kutipan == null && m.replyIsFoto),
                             tersorot = sorotId == m.id,
                             sorotToken = sorotToken,
                             edited = m.edited,
                             onReply = {
                                 edit = null
+                                panelStiker.tutup()
                                 balas = m
                             },
                             onOpenQuoted = { id -> bukaKutipan(id) },
-                            onEdit = if (sendiri) {
+                            onEdit = if (sendiri && m.sticker.isEmpty()) {
                                 ({
                                     balas = null
                                     edit = m
-                                    draft = m.body
+                                    panelStiker.tutup()
+                                    lampiran.clear()
+                                    draft = m.caption
                                 })
                             } else null,
                             lencanaTambahan = if (m.role.lowercase() in URUTAN_ROLE_CLAN && m.role.lowercase() != "member") {
@@ -329,71 +337,127 @@ internal fun ClanChatTab(
             }
         }
 
-        // Dock dan kolom tulis yang sama dengan Chat Global (tanpa lampiran/stiker: Chat Clan
-        // hanya teks). Inset keyboard/navbar diurus layar induk.
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-            edit?.let { target ->
-                com.kyora.app.ui.components.ChatBalasBar(
-                    nama = "",
-                    judul = "Mengedit pesan",
-                    cuplikan = target.body,
-                    adaFoto = false,
-                    onBatal = { edit = null; draft = "" },
-                )
+        // Dock dan kolom tulis yang sama dengan Chat Global, lengkap dengan lampiran foto dan stiker.
+        // Inset keyboard/navbar diurus di sini (panel stiker menggantikan keyboard saat terbuka).
+        fun kirim(stiker: String? = null) {
+            if (sending) return
+            val teks = if (stiker == null) draft.trim() else ""
+            val sasaranEdit = if (stiker == null) edit else null
+            val sasaranBalas = balas
+            val akanKirim = if (stiker == null) lampiran.toList() else emptyList()
+            val urls = akanKirim.mapNotNull { it.url }
+            if (stiker == null && teks.isEmpty() && urls.isEmpty()) return
+            if (stiker == null && !semuaTerunggah) return
+
+            if (sasaranEdit != null && teks == sasaranEdit.caption.trim()) {
+                // Tidak ada yang berubah: cukup tutup mode edit.
+                edit = null
+                draft = ""
+                return
             }
-            balas?.let { target ->
-                com.kyora.app.ui.components.ChatBalasBar(
-                    nama = target.name,
-                    cuplikan = target.body,
-                    adaFoto = false,
-                    onBatal = { balas = null },
-                )
+            // Satu pesan: foto di baris pertama, keterangan menempel di bawahnya.
+            val isi = when {
+                stiker != null -> InboxItem.StickerMark + stiker
+                urls.isNotEmpty() -> {
+                    val kepala = InboxItem.ImagesMark + urls.joinToString("|")
+                    if (teks.isNotBlank()) "$kepala\n$teks" else kepala
+                }
+                else -> teks
+            }
+            sending = true
+            galat = null
+            scope.launch {
+                val hasil = if (sasaranEdit != null) {
+                    api.editChat(clanId, sasaranEdit.id, teks)
+                } else {
+                    api.sendChat(clanId, isi, sasaranBalas?.id)
+                }
+                hasil.onSuccess {
+                    if (stiker == null) draft = ""
+                    edit = null
+                    balas = null
+                    lampiran.removeAll(akanKirim)
+                    refreshKey++
+                }.onFailure {
+                    Toast.makeText(ctx, it.message ?: "Gagal mengirim pesan", Toast.LENGTH_SHORT).show()
+                }
+                sending = false
+            }
+        }
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .insetChatBawah(panelStiker.terbuka)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            galat?.let {
+                Text(it, color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
             com.kyora.app.ui.components.ChatDock {
+                if (lampiran.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        lampiran.forEach { item ->
+                            com.kyora.app.ui.components.LampiranPreview(
+                                item = item,
+                                onRemove = { lampiran.remove(item) },
+                                onUlang = { com.kyora.app.ui.components.ulangiUnggah(lampiran, item) },
+                                onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
+                            )
+                        }
+                    }
+                }
+                edit?.let { target ->
+                    com.kyora.app.ui.components.ChatBalasBar(
+                        nama = "",
+                        judul = "Mengedit pesan",
+                        cuplikan = target.caption,
+                        adaFoto = false,
+                        onBatal = { edit = null; draft = "" },
+                    )
+                }
+                balas?.let { target ->
+                    com.kyora.app.ui.components.ChatBalasBar(
+                        nama = target.name,
+                        cuplikan = cuplikanClan(target),
+                        adaFoto = target.images.isNotEmpty(),
+                        onBatal = { balas = null },
+                    )
+                }
                 com.kyora.app.ui.components.ChatKolomTulis(
                     nilai = draft,
-                    onUbah = { if (it.length <= 1000) draft = it },
-                    petunjuk = "Tulis pesan clan…",
-                    bisaLampir = false,
-                    onLampir = {},
-                    bisaKirim = draft.isNotBlank() && !sending,
+                    onUbah = { if (it.length <= (if (lampiran.isNotEmpty()) 500 else 1000)) draft = it },
+                    petunjuk = if (!semuaTerunggah) "Mengunggah foto…" else "Tulis pesan clan…",
+                    bisaLampir = edit == null,
+                    onLampir = { pilihGambar.launch("image/*") },
+                    bisaKirim = !sending && semuaTerunggah && (draft.isNotBlank() || lampiran.isNotEmpty()),
                     mengirim = sending,
                     jeda = 0,
-                    onKirim = {
-                        val txt = draft.trim()
-                        val sasaranEdit = edit
-                        val sasaranBalas = balas
-                        if (txt.isNotEmpty() && !sending) {
-                            if (sasaranEdit != null && txt == sasaranEdit.body.trim()) {
-                                // Tidak ada yang berubah: cukup tutup mode edit.
-                                edit = null
-                                draft = ""
-                            } else {
-                                sending = true
-                                scope.launch {
-                                    val hasil = if (sasaranEdit != null) {
-                                        api.editChat(clanId, sasaranEdit.id, txt)
-                                    } else {
-                                        api.sendChat(clanId, txt, sasaranBalas?.id)
-                                    }
-                                    hasil.onSuccess {
-                                        draft = ""
-                                        edit = null
-                                        balas = null
-                                        refreshKey++
-                                    }.onFailure {
-                                        Toast.makeText(ctx, it.message ?: "Gagal mengirim pesan", Toast.LENGTH_SHORT).show()
-                                    }
-                                    sending = false
-                                }
-                            }
-                        }
-                    },
-                    tampilLampir = false,
+                    onKirim = { kirim() },
+                    onStiker = if (edit == null) panelStiker.alih else null,
+                    fokus = panelStiker.fokus,
+                    onFokusTeks = panelStiker.keKeyboard,
                 )
+                // Panel stiker duduk di bawah kolom tulis, menggantikan keyboard.
+                if (panelStiker.terbuka && edit == null) {
+                    com.kyora.app.ui.components.StikerPanel(panelStiker.tinggi) { url -> kirim(url) }
+                }
             }
         }
     }
+}
+
+/** Maksimal foto dalam satu pesan Chat Clan (sama dengan batas server). */
+private const val MAKS_FOTO_CLAN = 2
+
+/** Ringkasan pesan untuk kutipan balasan: URL foto/stiker tidak pernah tampil. */
+private fun cuplikanClan(m: ClanChatMsg): String = when {
+    m.sticker.isNotEmpty() -> "Stiker"
+    m.images.isNotEmpty() -> m.caption.take(60)
+    else -> m.body
 }
 
 /** Ubah timestamp ISO server jadi epoch milidetik (0 bila tak terbaca). */

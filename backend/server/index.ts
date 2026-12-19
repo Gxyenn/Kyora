@@ -5377,7 +5377,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       path,
       method,
       q,
-      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); } },
+      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); }, proksikanGambar },
     });
     if (balasanClan) return balasanClan;
 

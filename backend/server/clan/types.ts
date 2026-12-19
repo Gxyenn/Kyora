@@ -33,6 +33,8 @@ export interface ClanDeps {
   readBody: () => Promise<any>;
   /** Kirim push ke satu pengguna (opsional; tidak wajib ada di tes). */
   push?: (userId: string, judul: string, isi: string, data?: Record<string, string>) => Promise<void>;
+  /** Tulis ulang URL gambar/stiker di badan pesan menjadi tautan proksi (opsional; tidak ada di tes). */
+  proksikanGambar?: (body: string) => string;
 }
 
 /** Konteks satu permintaan yang diserahkan `index.ts` ke modul Clan. */

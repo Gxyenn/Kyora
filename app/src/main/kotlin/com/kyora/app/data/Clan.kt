@@ -426,7 +426,33 @@ data class ClanChatMsg(
     val replyName: String = "",
     val replyPreview: String = "",
     val edited: Boolean = false,
-)
+    /** Benar bila pesan yang dibalas berupa foto (kutipan menampilkan ikon, bukan URL). */
+    val replyIsFoto: Boolean = false,
+) {
+    /** Foto dalam pesan (`#imgs url|url` + keterangan di baris berikutnya). */
+    val images: List<String>
+        get() {
+            val t = body.trim()
+            return if (t.startsWith(InboxItem.ImagesMark)) {
+                t.lineSequence().first().removePrefix(InboxItem.ImagesMark)
+                    .split("|").map { it.trim() }.filter { it.startsWith("http") }
+            } else emptyList()
+        }
+
+    /** Alamat stiker bila pesan ini stiker (`#stk url`), selain itu kosong. */
+    val sticker: String get() = stikerDari(body)
+
+    /** Teks yang ditampilkan: keterangan foto, atau isi pesan biasa. URL tidak pernah tampil. */
+    val caption: String
+        get() {
+            val t = body.trim()
+            return when {
+                t.startsWith(InboxItem.ImagesMark) -> t.lineSequence().drop(1).joinToString("\n").trim()
+                t.startsWith(InboxItem.StickerMark) -> ""
+                else -> t
+            }
+        }
+}
 
 data class ClanActivityItem(
     val id: String,
@@ -1260,6 +1286,7 @@ class ClanApi(private val cloud: KyoraCloud) {
                 replyName = o.optString("reply_name"),
                 replyPreview = o.optString("reply_preview"),
                 edited = o.optBoolean("edited", false),
+                replyIsFoto = o.optBoolean("reply_is_foto", false),
             )
         }
         onlineCount to msgs

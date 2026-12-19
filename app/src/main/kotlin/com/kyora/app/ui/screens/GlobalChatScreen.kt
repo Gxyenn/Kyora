@@ -641,7 +641,7 @@ fun GlobalChatScreen(
                     onOpenProfile = { onOpenProfile(it) },
                 )
             }
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
+            // Inset keyboard/navbar diurus ClanChatTab sendiri (panel stiker menggantikan keyboard).
             return@Column
         }
 
