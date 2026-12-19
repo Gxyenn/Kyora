@@ -348,10 +348,6 @@ private fun TombolGlow(
         modifier
             .fillMaxWidth()
             .height(52.dp)
-            .then(
-                if (enabled) Modifier.cahayaLembut(KyoraPrimary, jangkauan = 18.dp, intensitas = 0.30f, geserY = 6.dp)
-                else Modifier,
-            )
             .clip(bentuk)
             .background(if (enabled) KyoraPrimaryBrush else SolidColor(Color.White.copy(alpha = 0.08f)))
             .drawBehind {
@@ -398,7 +394,6 @@ private fun TombolKaca(
         modifier
             .fillMaxWidth()
             .height(48.dp)
-            .cahayaLembut(KyoraPrimary, jangkauan = 12.dp, intensitas = 0.10f, geserY = 4.dp)
             .clip(RoundedCornerShape(50))
             .background(KyoraPrimary.copy(alpha = 0.14f))
             .clickable(enabled = !loading, onClick = onClick),
@@ -429,10 +424,6 @@ private fun IndikatorLangkah(langkah: LangkahBeliPremium) {
                 Box(
                     Modifier
                         .size(30.dp)
-                        .then(
-                            if (sekarang) Modifier.cahayaLembut(KyoraPrimary, jangkauan = 12.dp, intensitas = 0.40f, geserY = 0.dp)
-                            else Modifier,
-                        )
                         .clip(CircleShape)
                         .background(if (selesai || sekarang) KyoraPrimaryBrush else SolidColor(Color.White.copy(alpha = 0.10f))),
                     contentAlignment = Alignment.Center,
@@ -545,7 +536,6 @@ private fun TabPilKaca(
                 .offset(x = posisi)
                 .width(lebar)
                 .height(58.dp)
-                .cahayaLembut(KyoraPrimary, jangkauan = 8.dp, intensitas = 0.30f, geserY = 3.dp)
                 .clip(bentukPil)
                 .background(GradienLembut)
                 .drawBehind {
@@ -662,10 +652,6 @@ private fun KartuPaket(
     Column(
         modifier
             .fillMaxWidth()
-            .then(
-                if (terpilih) Modifier.cahayaLembut(KyoraPrimary, jangkauan = 16.dp, intensitas = 0.16f, geserY = 6.dp)
-                else Modifier,
-            )
             .clip(bentuk)
             .background(
                 if (terpilih) {

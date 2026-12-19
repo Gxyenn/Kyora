@@ -607,7 +607,6 @@ internal fun KartuUpdate(
     Column(
         Modifier
             .width(if (kecil) 130.dp else 122.dp)
-            .then(if (kecil) Modifier.cahayaLembut(jangkauan = 16.dp, intensitas = 0.15f, geserY = 8.dp) else Modifier)
             .clip(RoundedCornerShape(if (kecil) 22.dp else 20.dp))
             .background(KyoraCard)
             .clickable(onClick = onClick),
@@ -982,7 +981,6 @@ private fun GenrePill(
     val bentuk = RoundedCornerShape(50)
     Row(
         Modifier
-            .then(if (unggulan) Modifier.cahayaLembut(jangkauan = 12.dp, intensitas = 0.20f, geserY = 3.dp) else Modifier)
             .liquidKaca(bentuk, if (unggulan) 1.5f else 1f)
             .clickable { onClick() }
             .padding(start = 14.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),
