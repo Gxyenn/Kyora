@@ -36,6 +36,10 @@ data class ClanSummary(
     /** Kosmetik gacha yang sedang dipasang clan (opsional). */
     val equippedColorHex: String = "",
     val equippedEmblemIcon: String = "",
+    /** Slot anggota yang dibeli (5.000 Kyrstal/slot) di atas kapasitas level. */
+    val extraMemberSlots: Int = 0,
+    /** Pemilik clan: satu-satunya yang mengatur Leader tambahan, transfer, dan hapus clan. */
+    val ownerId: String? = null,
 )
 
 data class ClanIdentityCheck(
@@ -66,6 +70,17 @@ data class ClanMeData(
     val permissions: Set<String>,
     val settings: ClanSettings?,
     val pendingRequestsCount: Int = 0,
+    /** True bila pengguna adalah Pemilik clan (Leader pertama / hasil transfer). */
+    val isOwner: Boolean = false,
+)
+
+/** Hasil pembelian slot anggota dari server. */
+data class ClanSlotResult(
+    val qty: Int,
+    val cost: Long,
+    val balance: Long,
+    val extraMemberSlots: Int,
+    val maxMembers: Int,
 )
 
 data class ClanDetailData(
@@ -146,6 +161,9 @@ data class ClanConfig(
     val gachaCostTen: Long = 5000,
     val pityLegendary: Int = 50,
     val pityMythic: Int = 100,
+    val memberSlotPrice: Long = 5000,
+    val memberSlotMaxExtra: Int = 100,
+    val leaderSlots: Int = 4,
 )
 
 /** Satu baris tingkat clan pada tab Level. */
@@ -161,6 +179,8 @@ data class ClanLevelItem(
     val achieved: Boolean,
     val maxOfficer: Int = maxVice,
     val badgePeringkat: Int = 1,
+    val maxLeader: Int = 4,
+    val maxAdmiral: Int = 1,
 )
 
 data class ClanLevelGroup(
@@ -605,6 +625,8 @@ class ClanApi(private val cloud: KyoraCloud) {
         totalXp = o.optLong("total_xp", 0),
         equippedColorHex = o.optString("equipped_color_hex", ""),
         equippedEmblemIcon = o.optString("equipped_emblem_icon", ""),
+        extraMemberSlots = o.optInt("extra_member_slots", 0),
+        ownerId = o.optStringOrNull("owner_id"),
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? =
@@ -654,6 +676,7 @@ class ClanApi(private val cloud: KyoraCloud) {
                 )
             },
             pendingRequestsCount = data.optInt("pending_requests_count", 0),
+            isOwner = memObj?.optBoolean("is_owner", false) ?: false,
         )
     }
 
@@ -837,6 +860,9 @@ class ClanApi(private val cloud: KyoraCloud) {
             gachaCostTen = d.optLong("gacha_cost_ten", 5000),
             pityLegendary = d.optInt("pity_legendary", 50),
             pityMythic = d.optInt("pity_mythic", 100),
+            memberSlotPrice = d.optLong("member_slot_price", 5000),
+            memberSlotMaxExtra = d.optInt("member_slot_max_extra", 100),
+            leaderSlots = d.optInt("leader_slots", 4),
         )
     }
 
@@ -860,6 +886,8 @@ class ClanApi(private val cloud: KyoraCloud) {
                     achieved = o.optBoolean("achieved", false),
                     maxOfficer = o.optInt("max_officer", o.optInt("max_vice", 2)),
                     badgePeringkat = o.optInt("badge_peringkat", 1),
+                    maxLeader = o.optInt("max_leader", 4),
+                    maxAdmiral = o.optInt("max_admiral", 1),
                 )
             }
             ClanLevelGroup(
@@ -1072,6 +1100,18 @@ class ClanApi(private val cloud: KyoraCloud) {
     suspend fun changeRole(clanId: String, userId: String, role: String): Result<Unit> = runCatching {
         cloud.clanCall("POST", "/clan/$clanId/members/${enc(userId)}/role", JSONObject().put("role", role))
         Unit
+    }
+
+    /** Beli [amount] slot anggota: 5.000 Kyrstal per slot, dipotong dari kas clan oleh server. */
+    suspend fun buyMemberSlots(clanId: String, amount: Int): Result<ClanSlotResult> = runCatching {
+        val d = cloud.clanCall("POST", "/clan/$clanId/member-slots", JSONObject().put("amount", amount)).getJSONObject("data")
+        ClanSlotResult(
+            qty = d.optInt("qty", amount),
+            cost = d.optLong("cost", 0),
+            balance = d.optLong("balance", 0),
+            extraMemberSlots = d.optInt("extra_member_slots", 0),
+            maxMembers = d.optInt("max_members", 0),
+        )
     }
 
     suspend fun transferLeader(clanId: String, userId: String): Result<Unit> = runCatching {

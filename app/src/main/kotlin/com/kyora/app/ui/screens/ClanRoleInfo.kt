@@ -37,15 +37,22 @@ internal fun labelRoleClan(role: String?): String = when (role?.lowercase()) {
     else -> "Member"
 }
 
-/** Role yang boleh diberikan [roleSaya] ke orang lain: hanya yang peringkatnya di bawah dirinya. */
-internal fun roleBisaDiberikan(roleSaya: String?): List<String> =
-    listOf("member", "officer", "admiral", "vice").filter { peringkatJabatan(roleSaya) > peringkatJabatan(it) }
+/**
+ * Role yang boleh diberikan [roleSaya] ke orang lain: hanya yang peringkatnya di bawah dirinya.
+ * Role Leader (slot tambahan) hanya bisa diberikan oleh Pemilik clan ([pemilik] = true).
+ */
+internal fun roleBisaDiberikan(roleSaya: String?, pemilik: Boolean = false): List<String> =
+    listOf("member", "officer", "admiral", "vice").filter { peringkatJabatan(roleSaya) > peringkatJabatan(it) } +
+        if (pemilik && roleSaya == "leader") listOf("leader") else emptyList()
+
+/** Slot Leader per clan: 1 Pemilik + 3 Leader tambahan (sama dengan `kyora_clan_role_quota` di server). */
+internal const val SLOT_LEADER_CLAN = 4
 
 /** Kuota Admiral: 1 + 1 tiap 10 level clan (sama dengan `kyora_clan_role_quota` di server). */
 internal fun kuotaAdmiralClan(level: Int): Int = 1 + (level.coerceIn(1, LEVEL_MAKS_CLAN) / 10)
 
-/** Kuota Vice Leader: selalu 1. */
-internal const val KUOTA_VICE_CLAN = 1
+/** Kuota Vice Leader: 1 + 1 tiap 50 level clan (sama dengan `kyora_clan_role_quota` di server). */
+internal fun kuotaViceClan(level: Int): Int = 1 + (level.coerceIn(1, LEVEL_MAKS_CLAN) / 50)
 
 /** Siapa saja yang boleh memulai/mengontrol nobar (Clan Hall). */
 internal fun bisaHostNobar(role: String?): Boolean = peringkatJabatan(role) >= peringkatJabatan("officer")
@@ -60,26 +67,26 @@ private data class InfoRole(
 private val DAFTAR_INFO_ROLE = listOf(
     InfoRole(
         "leader",
-        "Pemilik clan. Pemegang keputusan tertinggi dan penanggung jawab utama arah clan.",
-        "Kontrol penuh: kelola identitas & pengaturan clan, atur role di bawahnya, review request join, jalankan nobar, kick anggota, dan bubarkan clan bila perlu.",
+        "Pemimpin clan. Ada 4 slot Leader: 1 Pemilik dan 3 Leader tambahan yang diangkat Pemilik.",
+        "Kontrol penuh: kelola identitas & pengaturan clan, atur semua role di bawahnya, review request join, undang, pengumuman, moderasi chat, kelola kas (gacha & beli slot anggota), jalankan nobar, dan kick anggota. Khusus Pemilik: angkat/turunkan Leader tambahan, pindah Pemilik, dan hapus clan.",
         Color(0xFFF5C451),
     ),
     InfoRole(
         "vice",
-        "Tangan kanan leader. Menjaga clan tetap jalan meskipun leader lagi sibuk.",
-        "Bisa ubah identitas clan, promosi/demosi Admiral/Officer/Member, review request join, kick role di bawahnya, dan bantu buka nobar.",
+        "Tangan kanan Leader. Menjaga clan tetap jalan meskipun Leader lagi sibuk.",
+        "Ubah identitas clan, atur Admiral/Officer/Member, review request join, undang, pengumuman (boleh disematkan), moderasi chat, kick role di bawahnya, tarik gacha & pasang emblem, dan bantu buka nobar.",
         Color(0xFF7C6CF0),
     ),
     InfoRole(
         "admiral",
         "Pengurus senior yang ikut mengawasi ritme member dan aktivitas clan.",
-        "Atur Officer dan Member, review request join, kick role di bawahnya, plus kontrol penuh saat nobar berjalan.",
+        "Atur Officer dan Member, review request join, undang, pengumuman (boleh disematkan), moderasi chat, kick role di bawahnya, plus kontrol penuh saat nobar berjalan.",
         Color(0xFFFB923C),
     ),
     InfoRole(
         "officer",
         "Pengurus harian. Menyambut member baru dan menjaga suasana chat & event tetap hidup.",
-        "Review request join, atur atau kick Member, mulai / kontrol nobar, dan bantu clan aktif tiap hari.",
+        "Review request join, undang, pasang pengumuman, moderasi chat, kick Member, dan mulai / kontrol nobar. Belum bisa mengatur role.",
         Color(0xFF38BDF8),
     ),
     InfoRole(
@@ -128,7 +135,7 @@ private fun KartuRole(info: InfoRole, utama: Boolean) {
             Text(labelRoleClan(info.kode), color = KyoraForeground, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (info.kode == "leader") {
                 Text(
-                    "1 posisi utama",
+                    "$SLOT_LEADER_CLAN slot Leader",
                     color = Color(0xFF241A00),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,

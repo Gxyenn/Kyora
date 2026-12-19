@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ClanApi
+import com.kyora.app.data.ClanConfig
 import com.kyora.app.data.ClanActivityItem
 import com.kyora.app.data.ClanIdentityCheck
 import com.kyora.app.data.ClanIdentityReview
@@ -75,7 +76,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class TabKelola { BADGE, AKTIVITAS, PROFIL, JOIN, PERSETUJUAN, ROLE, TINJAUAN, UNDANG, BLACKLIST, LAINNYA }
+private enum class TabKelola { BADGE, AKTIVITAS, PROFIL, JOIN, PERSETUJUAN, ROLE, SLOT, TINJAUAN, UNDANG, BLACKLIST, LAINNYA }
 
 /**
  * Halaman Kelola Clan sebagai tab (bukan popup). Tab yang tampil mengikuti izin peran:
@@ -106,6 +107,7 @@ internal fun KelolaClanTab(
         if (perms.contains("edit_clan") || perms.contains("edit_settings")) add(TabKelola.JOIN to "Join")
         if (perms.contains("review_requests")) add(TabKelola.PERSETUJUAN to "Persetujuan")
         if (perms.contains("change_role")) add(TabKelola.ROLE to "Role")
+        if (perms.contains("manage_wallet")) add(TabKelola.SLOT to "Slot")
         if (role == "leader") add(TabKelola.TINJAUAN to "Tinjauan")
         if (perms.contains("invite_member")) add(TabKelola.UNDANG to "Undang")
         if (perms.contains("kick_member")) add(TabKelola.BLACKLIST to "Blacklist")
@@ -156,13 +158,14 @@ internal fun KelolaClanTab(
                 }
                 TabKelola.PERSETUJUAN -> KelolaPersetujuan(api, clan.id, onChanged)
                 TabKelola.ROLE -> KelolaRole(api, myData, onChanged)
+                TabKelola.SLOT -> KelolaSlot(api, myData, onChanged)
                 TabKelola.TINJAUAN -> KelolaTinjauanKick(api, clan.id, onChanged)
                 TabKelola.UNDANG -> KelolaUndang(api, clan.id, onChanged)
                 TabKelola.BLACKLIST -> KelolaBlacklist(api, clan.id)
                 TabKelola.LAINNYA -> {
                     MenuKelola("Info Role", ClanIcons.RoleLeader, "Tugas & kemampuan tiap role clan") { infoRole = true }
-                    if (role == "leader") {
-                        Text("Pindah Leader", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    if (myData.isOwner) {
+                        Text("Pindah Pemilik Clan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                         KelolaTransfer(api, myData, onChanged)
                         Spacer(Modifier.height(6.dp))
                         Text("Hapus Clan", color = KyoraDestructive, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
@@ -608,9 +611,23 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
     }
     val kuotaOfficer = kuotaOfficerClan(level)
     val kuotaAdmiral = kuotaAdmiralClan(level)
-    val dapatDiatur = members.filter { it.role != "leader" && peringkatJabatan(myData.role) > peringkatJabatan(it.role) }
+    val kuotaVice = kuotaViceClan(level)
+    val myId = KyoraApplication.repo.currentUser?.id
+    val pemilik = myData.isOwner
+    // Pemilik juga bisa mengatur Leader tambahan (peringkat setara); role lain wajib di bawah pelaku.
+    val dapatDiatur = members.filter {
+        it.userId != myId && (peringkatJabatan(myData.role) > peringkatJabatan(it.role) || (pemilik && it.role == "leader"))
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Kuota Level $level: maks $KUOTA_VICE_CLAN Vice Leader · $kuotaAdmiral Admiral · $kuotaOfficer Officer.", color = KyoraMutedForeground, fontSize = 13.sp)
+        val jumlahLeader = members.count { it.role == "leader" }
+        Text(
+            "Kuota Level $level: $SLOT_LEADER_CLAN Leader ($jumlahLeader terisi) · $kuotaVice Vice Leader · $kuotaAdmiral Admiral · $kuotaOfficer Officer.",
+            color = KyoraMutedForeground,
+            fontSize = 13.sp,
+        )
+        if (pemilik) {
+            Text("Sebagai Pemilik, kamu bisa mengangkat sampai ${SLOT_LEADER_CLAN - 1} Leader tambahan.", color = KyoraMutedForeground, fontSize = 13.sp)
+        }
         if (dapatDiatur.isEmpty()) {
             Text("Belum ada anggota dengan jabatan di bawahmu untuk diatur.", color = KyoraMutedForeground, fontSize = 13.5.sp)
         }
@@ -623,7 +640,7 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
                     RoleBadgeChip(m.role)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    roleBisaDiberikan(myData.role).forEach { target ->
+                    roleBisaDiberikan(myData.role, pemilik).forEach { target ->
                         run {
                             ChipPilih(labelRoleClan(target), m.role == target) {
                                 if (m.role != target) scope.launch {
@@ -637,6 +654,97 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
                 }
             }
         }
+    }
+}
+
+/** Tab Slot: lihat kapasitas anggota dan beli slot tambahan (5.000 Kyrstal/slot dari kas clan). */
+@Composable
+private fun KelolaSlot(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clan = myData.clan ?: return
+    var config by remember { mutableStateOf(ClanConfig()) }
+    var saldo by remember { mutableStateOf<Long?>(null) }
+    var jumlah by remember { mutableIntStateOf(1) }
+    var memproses by remember { mutableStateOf(false) }
+    var konfirmasi by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(clan.id, reload) {
+        api.getConfig().onSuccess { config = it }
+        api.getClanProfile(clan.id).onSuccess { saldo = it.wallet.balance }
+    }
+    val sisaBeli = (config.memberSlotMaxExtra - clan.extraMemberSlots).coerceAtLeast(0)
+    val jumlahAman = jumlah.coerceIn(1, sisaBeli.coerceAtLeast(1))
+    val biaya = config.memberSlotPrice * jumlahAman
+    val kurang = saldo != null && saldo!! < biaya
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClanKaca).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Slot Anggota", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            "Anggota ${clan.memberCount}/${clan.maxMembers} · slot dibeli ${clan.extraMemberSlots}/${config.memberSlotMaxExtra}",
+            color = KyoraForeground,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "Kapasitas dasar naik tiap level clan. Slot yang dibeli menambah kapasitas dan tetap dipakai saat clan naik level.",
+            color = KyoraMutedForeground,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        Text(
+            "Harga ${formatRupiah(config.memberSlotPrice)} Kyrstal per 1 slot, dipotong dari Kas Clan${saldo?.let { " (saldo ${formatRupiah(it)})" } ?: ""}.",
+            color = KyoraMutedForeground,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        if (sisaBeli == 0) {
+            Text("Batas slot tambahan sudah tercapai.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(1, 5, 10, 25).filter { it <= sisaBeli }.forEach { n ->
+                    ChipPilih("$n", jumlahAman == n) { jumlah = n }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                TombolKecil("−", ClanKaca, KyoraForeground) { jumlah = (jumlahAman - 1).coerceAtLeast(1) }
+                Text("$jumlahAman slot", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                TombolKecil("+", ClanKaca, KyoraForeground) { jumlah = (jumlahAman + 1).coerceAtMost(sisaBeli) }
+            }
+            if (kurang) {
+                Text("Kas clan kurang. Butuh ${formatRupiah(biaya)} Kyrstal.", color = KyoraDestructive, fontSize = 13.sp)
+            }
+            TombolKecil(
+                if (memproses) "Memproses…" else "Beli $jumlahAman slot · ${formatRupiah(biaya)} Kyrstal",
+                ClanUnguPenuh,
+                Color.White,
+                Modifier.fillMaxWidth(),
+            ) { if (!memproses && !kurang) konfirmasi = true }
+        }
+    }
+    if (konfirmasi) {
+        KyoraAlertDialog(
+            onDismissRequest = { konfirmasi = false },
+            title = { Text("Beli $jumlahAman slot anggota seharga ${formatRupiah(biaya)} Kyrstal dari kas clan?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    konfirmasi = false
+                    memproses = true
+                    scope.launch {
+                        api.buyMemberSlots(clan.id, jumlahAman)
+                            .onSuccess {
+                                Toast.makeText(ctx, "Slot anggota bertambah ${it.qty}. Kapasitas ${it.maxMembers}", Toast.LENGTH_SHORT).show()
+                                jumlah = 1
+                                reload++
+                                onChanged()
+                            }
+                            .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                        memproses = false
+                    }
+                }) { Text("Beli") }
+            },
+            dismissButton = { TextButton(onClick = { konfirmasi = false }) { Text("Batal") } },
+            bahaya = false,
+        )
     }
 }
 
@@ -988,7 +1096,8 @@ internal fun SheetAksiAnggota(
     val myRole = myData.role
     val perms = myData.permissions
     val bisaKelola = perms.contains("kick_member") && peringkatJabatan(myRole) > peringkatJabatan(m.role)
-    val bisaUbahRole = perms.contains("change_role") && peringkatJabatan(myRole) > peringkatJabatan(m.role)
+    val bisaUbahRole = perms.contains("change_role") && m.userId != myId &&
+        (peringkatJabatan(myRole) > peringkatJabatan(m.role) || (myData.isOwner && m.role == "leader"))
     val teman = m.userId != myId
     KyoraSheet(onDismiss = { if (konfirmasi == null) onDismiss() }, permukaanKaca = true) {
         SheetHeader(m.name, "Kontribusi ${kontribusiDonasi} Kyrstal", ClanIcons.RoleMember)
@@ -1008,7 +1117,7 @@ internal fun SheetAksiAnggota(
             if (bisaUbahRole) {
                 Text("Ganti Role", color = KyoraMutedForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    roleBisaDiberikan(myRole).forEach { target ->
+                    roleBisaDiberikan(myRole, myData.isOwner).forEach { target ->
                         run {
                             ChipPilih(labelRoleClan(target), m.role == target) {
                                 if (m.role != target) {

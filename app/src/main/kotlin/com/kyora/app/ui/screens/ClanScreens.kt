@@ -744,7 +744,7 @@ internal fun ClanDetailView(
                 val penuh = p.clan.memberCount >= p.clan.maxMembers
                 if (isMyClan) {
                     TombolPilLebar(
-                        if (myData?.role == "leader") "Kamu Leader clan ini" else "Kamu anggota clan ini",
+                        if (myData?.isOwner == true) "Kamu Pemilik clan ini" else if (myData?.role == "leader") "Kamu Leader clan ini" else "Kamu anggota clan ini",
                         ClanIcons.ClanCrestActive,
                         aktif = false,
                     ) { }
@@ -817,7 +817,7 @@ internal fun ClanDetailView(
                 }
 
                 if (isMyClan) {
-                    val isLeader = myData?.role == "leader"
+                    val isLeader = myData?.isOwner == true
                     Text(
                         if (isLeader) "Hapus Clan" else "Keluar Clan",
                         color = KyoraDestructive,

@@ -49,11 +49,36 @@ export const MATRIKS_IZIN: Readonly<Record<RoleClan, readonly IzinClan[]>> = {
     "buy_cosmetic",
     "moderate_chat",
   ],
-  vice: ["edit_clan", "review_requests", "kick_member", "change_role"],
-  admiral: ["review_requests", "kick_member", "change_role"],
-  officer: ["review_requests", "kick_member", "moderate_chat"],
+  // Jenjang: setiap role punya semua izin role di bawahnya.
+  vice: [
+    "edit_clan",
+    "invite_member",
+    "review_requests",
+    "kick_member",
+    "change_role",
+    "post_announcement",
+    "pin_announcement",
+    "moderate_chat",
+  ],
+  admiral: [
+    "invite_member",
+    "review_requests",
+    "kick_member",
+    "change_role",
+    "post_announcement",
+    "pin_announcement",
+    "moderate_chat",
+  ],
+  officer: ["invite_member", "review_requests", "kick_member", "post_announcement", "moderate_chat"],
   member: [],
 };
+
+/** Slot Leader per clan: 1 Pemilik + 3 Leader tambahan (sama dengan `kyora_clan_role_quota`). */
+export const SLOT_LEADER_CLAN = 4;
+
+/** Harga satu slot anggota (Kyrstal dari kas clan) dan batas slot tambahan. */
+export const HARGA_SLOT_ANGGOTA = 5000;
+export const MAKS_SLOT_TAMBAHAN = 100;
 
 export const roleSah = (v: unknown): v is RoleClan =>
   typeof v === "string" && Object.hasOwn(PERINGKAT_ROLE, v);
@@ -64,11 +89,20 @@ export const punyaIzin = (role: unknown, izin: IzinClan): boolean =>
 export const bisaKelolaTarget = (actorRole: RoleClan, targetRole: RoleClan): boolean =>
   PERINGKAT_ROLE[actorRole] > PERINGKAT_ROLE[targetRole];
 
+/**
+ * Aturan ganti role (sama dengan `kyora_clan_change_role`). Role `leader` hanya bisa diberikan atau
+ * dicabut oleh Pemilik clan ([pemilik] = true); selain itu role baru dan target wajib di bawah pelaku.
+ */
 export const bisaUbahKeRole = (
   actorRole: RoleClan,
   targetRole: RoleClan,
   newRole: RoleClan,
-): boolean =>
-  newRole !== "leader" &&
-  PERINGKAT_ROLE[actorRole] > PERINGKAT_ROLE[targetRole] &&
-  PERINGKAT_ROLE[actorRole] > PERINGKAT_ROLE[newRole];
+  pemilik = false,
+): boolean => {
+  if (pemilik && actorRole === "leader") {
+    return newRole !== targetRole;
+  }
+  return newRole !== "leader" &&
+    PERINGKAT_ROLE[actorRole] > PERINGKAT_ROLE[targetRole] &&
+    PERINGKAT_ROLE[actorRole] > PERINGKAT_ROLE[newRole];
+};

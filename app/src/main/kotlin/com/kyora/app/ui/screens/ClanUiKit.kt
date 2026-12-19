@@ -389,7 +389,8 @@ internal fun KartuLevelClan(item: ClanLevelItem, modifier: Modifier = Modifier) 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("Tingkat ${item.name}", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(
-                "${formatRupiah(item.minXp)} EXP · maks ${item.maxMembers} anggota · ${item.maxOfficer} officer",
+                "${formatRupiah(item.minXp)} EXP · maks ${item.maxMembers} anggota\n" +
+                    "${item.maxLeader} leader · ${item.maxVice} vice · ${item.maxAdmiral} admiral · ${item.maxOfficer} officer",
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,

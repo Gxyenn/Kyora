@@ -2,7 +2,15 @@
  *  Kyora · Clan · modul profil, daftar, pembuatan, pengaturan, dan pembubaran clan
  */
 import { dilarang, keBalasan, tidakDitemukan, tidakValid } from "./errors.ts";
-import { MATRIKS_IZIN, punyaIzin, roleSah, type RoleClan } from "./permission.ts";
+import {
+  HARGA_SLOT_ANGGOTA,
+  MAKS_SLOT_TAMBAHAN,
+  MATRIKS_IZIN,
+  punyaIzin,
+  roleSah,
+  type RoleClan,
+  SLOT_LEADER_CLAN,
+} from "./permission.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
 import {
   cekRpcOk,
@@ -94,6 +102,8 @@ function bentukClan(c: any, memberCount: number, prog?: any, equipped?: { color_
     level: Number(prog?.level ?? 1),
     total_xp: Number(prog?.xp ?? 0),
     created_by: c.created_by ? String(c.created_by) : null,
+    owner_id: c.owner_id ? String(c.owner_id) : (c.created_by ? String(c.created_by) : null),
+    extra_member_slots: Number(c.extra_member_slots ?? 0),
     created_at: String(c.created_at),
     updated_at: String(c.updated_at),
     name_review_status: String(c.name_review_status ?? "none"),
@@ -197,6 +207,9 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         gacha_cost_ten: Number(s.gacha_cost_ten ?? 5000),
         pity_legendary: Number(s.pity_legendary ?? 50),
         pity_mythic: Number(s.pity_mythic ?? 100),
+        member_slot_price: HARGA_SLOT_ANGGOTA,
+        member_slot_max_extra: MAKS_SLOT_TAMBAHAN,
+        leader_slots: SLOT_LEADER_CLAN,
       });
     }
 
@@ -233,6 +246,7 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         membership: {
           user_id: me.sub,
           role,
+          is_owner: clans[0].owner_id ? String(clans[0].owner_id) === me.sub : false,
           joined_at: String(m.joined_at),
         },
         permissions,

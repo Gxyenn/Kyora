@@ -2,6 +2,7 @@
  *  Kyora · Clan · modul wallet bersama, donasi Kyrstal, dan ledger transaksi
  */
 import { dilarang, keBalasan, tidakDitemukan, tidakValid } from "./errors.ts";
+import { MAKS_SLOT_TAMBAHAN } from "./permission.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
 import {
   cekRpcOk,
@@ -18,6 +19,24 @@ export const penanganWallet: PenanganRute = async (k: KonteksClan) => {
   const { req, path, method, q, deps } = k;
 
   try {
+    // POST /clan/:id/member-slots — beli slot anggota (5.000 Kyrstal/slot dari kas clan)
+    const matchSlot = path.match(/^\/clan\/([^/]+)\/member-slots$/);
+    if (matchSlot && method === "POST") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchSlot[1], "ID clan");
+      const body = await deps.readBody();
+      const qty = body.amount === undefined ? 1 : Number(body.amount);
+      if (!Number.isInteger(qty) || qty < 1 || qty > MAKS_SLOT_TAMBAHAN) {
+        throw tidakValid(`Jumlah slot harus bilangan bulat 1–${MAKS_SLOT_TAMBAHAN}.`);
+      }
+      const res = cekRpcOk(
+        await deps.rpcJson("kyora_clan_buy_member_slots", { p_actor: me.sub, p_clan_id: clanId, p_qty: qty }),
+        "Gagal membeli slot anggota.",
+      );
+      return deps.ok(res);
+    }
+
     // POST /clan/:id/donate — donasi Kyrstal pribadi ke wallet clan
     const matchDonate = path.match(/^\/clan\/([^/]+)\/donate$/);
     if (matchDonate && method === "POST") {

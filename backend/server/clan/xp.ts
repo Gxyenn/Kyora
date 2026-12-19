@@ -6,6 +6,7 @@
  */
 import { petaEquippedGacha } from "./clan.ts";
 import { keBalasan, tidakDitemukan } from "./errors.ts";
+import { SLOT_LEADER_CLAN } from "./permission.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
 import {
   decodeCursor,
@@ -103,6 +104,12 @@ export function kuotaOfficerLevel(level: number): number {
   return 2 + Math.floor(lv / 5);
 }
 
+/** Kuota Vice Leader per level — sama dengan `kyora_clan_role_quota(p_level, 'vice')` = 1 + level/50. */
+export function kuotaViceLevel(level: number): number {
+  const lv = Math.max(1, Math.min(Math.floor(level), LEVEL_MAKS));
+  return 1 + Math.floor(lv / 50);
+}
+
 /** Kuota Admiral per level — sama dengan `kyora_clan_role_quota(p_level, 'admiral')` = 1 + level/10. */
 export function kuotaAdmiralLevel(level: number): number {
   const lv = Math.max(1, Math.min(Math.floor(level), LEVEL_MAKS));
@@ -129,7 +136,8 @@ export function daftarLevelClan(currentLevel: number, _maxMembers: number) {
         max_members: maxMembersUntukLevel(l),
         max_officer: kuotaOfficerLevel(l),
         max_admiral: kuotaAdmiralLevel(l),
-        max_vice: 1,
+        max_leader: SLOT_LEADER_CLAN,
+        max_vice: kuotaViceLevel(l),
         achieved: l <= levelAktif,
       });
     }

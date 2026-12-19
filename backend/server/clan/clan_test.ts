@@ -10,11 +10,13 @@ import { tanganiRuteClan } from "./index.ts";
 import {
   bisaKelolaTarget,
   bisaUbahKeRole,
+  HARGA_SLOT_ANGGOTA,
   MATRIKS_IZIN,
   PERINGKAT_ROLE,
   punyaIzin,
   ROLE_CLAN,
   roleSah,
+  SLOT_LEADER_CLAN,
 } from "./permission.ts";
 import { GalatClan, keBalasan } from "./errors.ts";
 import { badgePeringkat, badgeTier, infoProgresXp, levelDariXp, nextBadgeLevel, xpMinimalLevel } from "./xp.ts";
@@ -73,8 +75,8 @@ Deno.test("role & peringkat sama dengan seed clan_roles di migrasi", async () =>
   for (const [role, rank] of seed) assertEquals(PERINGKAT_ROLE[role as keyof typeof PERINGKAT_ROLE], rank, String(role));
 });
 
-Deno.test("matriks izin TypeScript sama dengan seed clan_role_permissions di migrasi peran lengkap", async () => {
-  const sql = await Deno.readTextFile(new URL("../../migrations/20270128_kyora_clan_peran_lengkap.sql", import.meta.url));
+Deno.test("matriks izin TypeScript sama dengan seed clan_role_permissions di migrasi slot anggota & leader", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20270131_kyora_clan_slot_anggota_leader.sql", import.meta.url));
   const blok = sql.match(/INSERT INTO public\.clan_role_permissions[\s\S]*?ON CONFLICT/)?.[0] ?? "";
   const pairs = [...blok.matchAll(/\('(\w+)',\s*'([a-z_]+)'\)/g)].map((m) => `${m[1]}:${m[2]}`);
   const tsPairs: string[] = [];
@@ -110,6 +112,60 @@ Deno.test("hierarki role dan permission bekerja tegas", () => {
   assert(bisaUbahKeRole("vice", "member", "officer"));
   assertEquals(bisaUbahKeRole("vice", "member", "vice"), false);
   assertEquals(bisaUbahKeRole("leader", "vice", "leader"), false);
+  // Pemilik boleh mengangkat Leader tambahan; Leader biasa tidak.
+  assert(bisaUbahKeRole("leader", "vice", "leader", true));
+  assert(bisaUbahKeRole("leader", "leader", "vice", true));
+  assertEquals(bisaUbahKeRole("leader", "leader", "vice", false), false);
+});
+
+Deno.test("matriks izin berjenjang: role di atas punya semua izin role di bawahnya", () => {
+  for (let i = 0; i < ROLE_CLAN.length - 1; i++) {
+    const atas = MATRIKS_IZIN[ROLE_CLAN[i]];
+    for (const izin of MATRIKS_IZIN[ROLE_CLAN[i + 1]]) {
+      assert(atas.includes(izin), `${ROLE_CLAN[i]} harus punya ${izin}`);
+    }
+  }
+});
+
+Deno.test("slot leader 4, kuota role per level, dan harga slot anggota", async () => {
+  assertEquals(SLOT_LEADER_CLAN, 4);
+  assertEquals(HARGA_SLOT_ANGGOTA, 5000);
+  const rLv = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/levels", "GET", buatDeps({
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001", max_members: 10 }]);
+      return Promise.resolve([]);
+    },
+  })));
+  assert(rLv !== null);
+  const lv = (await rLv.json()).data;
+  const akhir = lv.groups[lv.groups.length - 1].levels.at(-1);
+  assertEquals(akhir.level, 1000);
+  assertEquals(akhir.max_leader, 4);
+  assertEquals(akhir.max_vice, 21);
+  assertEquals(akhir.max_admiral, 101);
+  assertEquals(akhir.max_officer, 202);
+  assertEquals(akhir.max_members, 210);
+  const sql = await Deno.readTextFile(new URL("../../migrations/20270131_kyora_clan_slot_anggota_leader.sql", import.meta.url));
+  assert(sql.includes("v_harga CONSTANT BIGINT := 5000"));
+  assert(sql.includes("WHEN 'leader'  THEN 4"));
+});
+
+Deno.test("beli slot anggota memanggil RPC dengan jumlah valid dan menolak jumlah salah", async () => {
+  let dipanggil: Record<string, unknown> = {};
+  const r = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/member-slots", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { amount: 3 },
+    rpcFn: (_n, args) => { dipanggil = args as Record<string, unknown>; return Promise.resolve({ ok: true, qty: 3, cost: 15000, balance: 1, extra_member_slots: 3, max_members: 13 }); },
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  assertEquals(dipanggil.p_qty, 3);
+  const buruk = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/member-slots", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { amount: 0 },
+  })));
+  assert(buruk !== null);
+  assertEquals(buruk.status, 400);
 });
 
 Deno.test("validasi nama, tag, URL, kata terlarang, XSS, dan cursor", () => {
