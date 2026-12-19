@@ -1012,12 +1012,17 @@ fun GlobalChatScreen(
                 },
                 // Lampiran dinonaktifkan selama jeda foto berjalan.
                 bisaLampir = edit == null && fotoCooldown <= 0,
-                onLampir = { pilihGambar.launch("image/*") },
+                onLampir = {
+                    if (repo.punyaAksesPremium()) pilihGambar.launch("image/*")
+                    else galat = "Kirim foto dan stiker khusus Premium."
+                },
                 bisaKirim = bisaKirim,
                 mengirim = mengirim,
                 jeda = if (edit != null) 0 else cooldown,
                 onKirim = { kirim() },
-                onStiker = if (edit == null && room?.isAnnouncement != true) panelStiker.alih else null,
+                onStiker = if (edit == null && room?.isAnnouncement != true) {
+                    if (repo.punyaAksesPremium()) panelStiker.alih else ({ galat = "Kirim foto dan stiker khusus Premium." })
+                } else null,
                 fokus = panelStiker.fokus,
                 onFokusTeks = panelStiker.keKeyboard,
             )

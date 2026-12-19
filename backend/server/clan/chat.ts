@@ -201,6 +201,9 @@ export const penanganChat: PenanganRute = async (k: KonteksClan) => {
 
       const body = await deps.readBody();
       const { body: text, teksUntukFilter } = susunBadanPesan(body.body);
+      if ((text.startsWith("#imgs ") || text.startsWith("#stk ")) && deps.berhakPremium && !(await deps.berhakPremium(me.sub))) {
+        throw dilarang(deps.pesanLampiranPremium ?? "Kirim foto dan stiker khusus Premium.");
+      }
       if (teksUntukFilter && cariKataKasarClan(teksUntukFilter)) {
         throw tidakValid("Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
       }
