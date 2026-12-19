@@ -1854,12 +1854,28 @@ async function riwayatTersembunyi(userId = ""): Promise<Set<string>> {
     const t = tursoWajib();
     const [, sembunyi] = await t.sql([SKEMA_SEMBUNYI, { sql: "SELECT id FROM premium_hidden" }]);
     const ids = new Set<string>(sembunyi.map((r) => String(r.id)));
-    if (userId && ids.size) {
+    if (userId) {
+      // Panel menampilkan sesi QRIS (`premium_checkouts`) dengan id checkout-nya, sedangkan sisi
+      // pengguna membaca baris `premium_requests` yang punya id sendiri. Jadi baris dianggap
+      // terhapus bila id-nya ATAU id checkout-nya ada di daftar sembunyi.
       const [belum] = await t.sql([{
-        sql: "SELECT id FROM premium_requests WHERE user_id = ? AND status IN ('pending', 'otomatis')",
+        sql: "SELECT id, checkout_id, status, created_at FROM premium_requests WHERE user_id = ? AND status IN ('pending', 'otomatis')",
         args: [userId],
       }]);
-      const basi = belum.map((r) => String(r.id)).filter((id) => ids.has(id));
+      const kedaluwarsa = Date.now() - 10 * 60_000;
+      const basi: string[] = [];
+      for (const r of belum) {
+        const id = String(r.id);
+        const co = String(r.checkout_id ?? "");
+        const dihapus = ids.has(id) || (co !== "" && ids.has(co));
+        // 'otomatis' = transaksi otomatis yang tak pernah selesai (proses terputus): tidak muncul
+        // di Panel sehingga tidak bisa dihapus manual, jadi dibuang sendiri setelah 10 menit.
+        const macet = String(r.status) === "otomatis" && Date.parse(String(r.created_at)) < kedaluwarsa;
+        if (dihapus || macet) {
+          basi.push(id);
+          ids.add(id);
+        }
+      }
       if (basi.length) {
         await t.sql(basi.map((id) => ({
           sql: "DELETE FROM premium_requests WHERE id = ? AND status IN ('pending', 'otomatis')",
@@ -10344,8 +10360,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         // Transaksi yang belum diputuskan dibuang sungguhan, supaya tidak tampil "Diproses"
         // di sisi pengguna. Yang sudah disetujui/ditolak hanya disembunyikan.
         ...ids.map((id: string) => ({
-          sql: "DELETE FROM premium_requests WHERE id = ? AND status IN ('pending', 'otomatis')",
-          args: [id],
+          sql: "DELETE FROM premium_requests WHERE (id = ? OR checkout_id = ?) AND status IN ('pending', 'otomatis')",
+          args: [id, id],
         })),
       ]);
       return ok({ ok: true, deleted: ids.length });
