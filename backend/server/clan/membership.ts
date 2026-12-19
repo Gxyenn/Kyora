@@ -237,6 +237,79 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
       return deps.ok({ ok: true, clan_id: clanId });
     }
 
+    // GET /clan/:id/blacklist — daftar user yang diblacklist dari clan (Leader/Officer)
+    const matchBlList = path.match(/^\/clan\/([^/]+)\/blacklist$/);
+    if (matchBlList && method === "GET") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchBlList[1], "ID clan");
+      const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
+      if (!mem.length || !punyaIzin(mem[0].role, "kick_member")) {
+        throw dilarang("Kamu tidak punya izin melihat blacklist clan.");
+      }
+      const list = await deps.rows(
+        `clan_blacklist?select=*&clan_id=eq.${enc(clanId)}&order=created_at.desc&limit=100`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const usersMap = await petaPengguna(deps, list.map((r: any) => String(r.user_id)));
+      // deno-lint-ignore no-explicit-any
+      const items = list.map((r: any) => {
+        const u = usersMap.get(String(r.user_id));
+        return {
+          user_id: String(r.user_id),
+          name: u ? String(u.name ?? "") : "Pengguna",
+          username: u?.username ? String(u.username) : null,
+          avatar_url: u ? String(u.avatar_url ?? "") : "",
+          reason: String(r.reason ?? ""),
+          banned_by: String(r.banned_by ?? ""),
+          created_at: String(r.created_at),
+        };
+      });
+      return deps.ok({ items });
+    }
+
+    // POST /clan/:id/blacklist — blacklist user (dikeluarkan bila anggota, tak bisa join sampai dicabut)
+    const matchBlAdd = path.match(/^\/clan\/([^/]+)\/blacklist$/);
+    if (matchBlAdd && method === "POST") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchBlAdd[1], "ID clan");
+      const body = await deps.readBody();
+      const targetId = String(body.user_id ?? "").trim();
+      if (!targetId) throw tidakValid("user_id wajib diisi.");
+      const reason = String(body.reason ?? "").trim().slice(0, 200);
+      cekRpcOk(
+        await deps.rpcJson("kyora_clan_blacklist_add", {
+          p_actor: me.sub,
+          p_clan_id: clanId,
+          p_target_id: targetId,
+          p_reason: reason,
+        }),
+        "Gagal memblacklist pengguna.",
+      );
+      return deps.ok({ ok: true, user_id: targetId });
+    }
+
+    // POST /clan/:id/blacklist/remove — cabut blacklist
+    const matchBlDel = path.match(/^\/clan\/([^/]+)\/blacklist\/remove$/);
+    if (matchBlDel && method === "POST") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchBlDel[1], "ID clan");
+      const body = await deps.readBody();
+      const targetId = String(body.user_id ?? "").trim();
+      if (!targetId) throw tidakValid("user_id wajib diisi.");
+      cekRpcOk(
+        await deps.rpcJson("kyora_clan_blacklist_remove", {
+          p_actor: me.sub,
+          p_clan_id: clanId,
+          p_target_id: targetId,
+        }),
+        "Gagal mencabut blacklist.",
+      );
+      return deps.ok({ ok: true, user_id: targetId });
+    }
+
     // POST /clan/:id/kick
     const matchKick = path.match(/^\/clan\/([^/]+)\/kick$/);
     if (matchKick && method === "POST") {

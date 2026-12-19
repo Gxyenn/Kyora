@@ -185,8 +185,11 @@ internal fun ClanSayaBeranda(
                         Column(Modifier.weight(1f)) {
                             Text("Hadiah Harian Clan (Lv.$level)", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (st.claimed) "Sudah diklaim hari ini · kembali besok"
-                                else "+${formatRupiah(st.rewardKyrstal)} Kyrstal · +${formatRupiah(st.rewardXp)} XP",
+                                when {
+                                    st.claimed -> "Sudah diklaim hari ini · kembali besok"
+                                    st.claimWaitSeconds > 0L -> "Baru bergabung · bisa klaim ${teksSisaWaktuKlaim(st.claimWaitSeconds)} lagi"
+                                    else -> "+${formatRupiah(st.rewardKyrstal)} Kyrstal · +${formatRupiah(st.rewardXp)} XP"
+                                },
                                 color = KyoraMutedForeground,
                                 fontSize = 11.sp,
                             )
@@ -198,6 +201,15 @@ internal fun ClanSayaBeranda(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.clip(RoundedCornerShape(50)).background(KyoraSuccess.copy(alpha = 0.14f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        } else if (st.claimWaitSeconds > 0L) {
+                            Text(
+                                "Terkunci",
+                                color = KyoraMutedForeground,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(KyoraMutedForeground.copy(alpha = 0.14f))
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         } else {

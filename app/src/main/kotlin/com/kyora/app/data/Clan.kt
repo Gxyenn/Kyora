@@ -159,6 +159,8 @@ data class ClanLevelItem(
     val maxMembers: Int,
     val maxVice: Int,
     val achieved: Boolean,
+    val maxOfficer: Int = maxVice,
+    val badgePeringkat: Int = 1,
 )
 
 data class ClanLevelGroup(
@@ -333,6 +335,18 @@ data class ClanDailyRewardStatus(
     val dailyTargetPct: Int = 0,
     val targetKyrstal: Long = 0,
     val targetMet: Boolean = true,
+    /** Sisa detik sampai anggota baru boleh klaim (24 jam sejak bergabung); 0 = boleh. */
+    val claimWaitSeconds: Long = 0,
+)
+
+/** Satu pengguna yang diblacklist dari clan. */
+data class ClanBlacklistItem(
+    val userId: String,
+    val name: String,
+    val username: String?,
+    val avatarUrl: String,
+    val reason: String,
+    val createdAt: String,
 )
 
 data class ClanDonationRow(
@@ -799,6 +813,8 @@ class ClanApi(private val cloud: KyoraCloud) {
                     maxMembers = o.optInt("max_members", 30),
                     maxVice = o.optInt("max_vice", 1),
                     achieved = o.optBoolean("achieved", false),
+                    maxOfficer = o.optInt("max_officer", o.optInt("max_vice", 2)),
+                    badgePeringkat = o.optInt("badge_peringkat", 1),
                 )
             }
             ClanLevelGroup(
@@ -940,6 +956,32 @@ class ClanApi(private val cloud: KyoraCloud) {
     suspend fun kickMember(clanId: String, userId: String): Result<Boolean> = runCatching {
         val data = cloud.clanCall("POST", "/clan/$clanId/kick", JSONObject().put("user_id", userId)).optJSONObject("data")
         data?.optBoolean("pending", false) ?: false
+    }
+
+    suspend fun blacklistUser(clanId: String, userId: String, reason: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/blacklist", JSONObject().put("user_id", userId).put("reason", reason))
+        Unit
+    }
+
+    suspend fun unblacklistUser(clanId: String, userId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/blacklist/remove", JSONObject().put("user_id", userId))
+        Unit
+    }
+
+    suspend fun getBlacklist(clanId: String): Result<List<ClanBlacklistItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/blacklist").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanBlacklistItem(
+                userId = o.optString("user_id"),
+                name = o.optString("name", "Pengguna"),
+                username = o.optString("username").ifBlank { null },
+                avatarUrl = o.optString("avatar_url"),
+                reason = o.optString("reason"),
+                createdAt = o.optString("created_at"),
+            )
+        }
     }
 
     suspend fun getKickRequests(clanId: String): Result<List<ClanKickRequestItem>> = runCatching {
@@ -1084,6 +1126,7 @@ class ClanApi(private val cloud: KyoraCloud) {
             dailyTargetPct = d.optInt("daily_target_pct", 0),
             targetKyrstal = d.optLong("target_kyrstal", 0),
             targetMet = d.optBoolean("target_met", true),
+            claimWaitSeconds = d.optLong("claim_wait_seconds", 0),
         )
     }
 

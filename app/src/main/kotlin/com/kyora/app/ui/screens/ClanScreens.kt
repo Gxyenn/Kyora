@@ -67,6 +67,7 @@ import com.kyora.app.data.ClanNotificationItem
 import com.kyora.app.data.ClanProfileData
 import com.kyora.app.data.ClanSummary
 import com.kyora.app.data.ClanWalletSummary
+import com.kyora.app.data.KyrstalInfo
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.KyoraAlertDialog
 import com.kyora.app.ui.components.KyoraSheet
@@ -874,64 +875,69 @@ private fun DetailBaris(label: String, nilai: String) {
 internal fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardStatus?, onDismiss: () -> Unit, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var amtText by remember { mutableStateOf("50") }
+    var amtText by remember { mutableStateOf("") }
     val amt = amtText.toLongOrNull() ?: 0L
-    var note by remember { mutableStateOf("") }
+    // Saldo Kyrstal pengguna saat ini (null = masih dimuat).
+    var info by remember { mutableStateOf<KyrstalInfo?>(null) }
+    LaunchedEffect(Unit) { KyoraApplication.repo.cloud.kyrstalInfo().onSuccess { info = it } }
+    val saldo = info?.saldo
+    val takTerbatas = info?.takTerbatas == true
+    val kurang = saldo != null && !takTerbatas && amt > saldo
     KyoraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Donasi Kyrstal ke Clan") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Kyrstal kamu saat ini: " + when {
+                        takTerbatas -> "Tak terbatas"
+                        saldo != null -> formatRupiah(saldo)
+                        else -> "memuat…"
+                    },
+                    color = KyoraGold,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TombolKecil("-", KyoraSecondary, KyoraForeground) {
-                        val baru = (amt - 10L).coerceAtLeast(1L)
-                        amtText = baru.toString()
-                    }
                     OutlinedTextField(
                         value = amtText,
-                        onValueChange = { input ->
-                            val bersih = input.filter(Char::isDigit).take(12)
-                            amtText = bersih
-                        },
+                        onValueChange = { input -> amtText = input.filter(Char::isDigit).take(12) },
                         label = { Text("Jumlah Kyrstal") },
                         colors = warnaKolomPopup(),
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
+                        isError = kurang,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
-                    TombolKecil("+", KyoraSecondary, KyoraForeground) {
-                        val baru = (amt + 10L).coerceAtLeast(1L)
-                        amtText = baru.toString()
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(50L, 100L, 500L).forEach { tambah ->
-                        TombolKecil("+${formatRupiah(tambah)}", KyoraPrimary.copy(alpha = 0.2f), KyoraPrimary, Modifier.weight(1f)) {
-                            amtText = (amt + tambah).toString()
-                        }
-                    }
-                    TombolKecil("Reset", KyoraSecondary, KyoraForeground, Modifier.weight(1f)) { amtText = "1" }
+                    TombolKecil("Reset", KyoraSecondary, KyoraForeground) { amtText = "" }
                 }
                 Text(
-                    if (amt > 0L) "Tanpa batas donasi · +${formatRupiah(amt * 10L)} EXP clan (1 Kyrstal = 10 XP)."
-                    else "Masukkan jumlah Kyrstal yang ingin didonasikan.",
-                    color = ClanUngu,
+                    when {
+                        kurang -> "Kyrstal kamu tidak cukup."
+                        amt > 0L -> "+${formatRupiah(amt * 10L)} EXP clan (1 Kyrstal = 10 XP)."
+                        else -> "Masukkan jumlah Kyrstal yang ingin didonasikan."
+                    },
+                    color = if (kurang) KyoraDestructive else ClanUngu,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("Catatan (opsional)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (status != null) {
+                    val tunggu = status.claimWaitSeconds
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Klaim harian (1x/hari)", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (status.claimed) "Sudah diklaim hari ini"
-                                else "+${formatRupiah(status.rewardKyrstal)} Kyrstal (naik sesuai Lv.${status.clanLevel})",
+                                when {
+                                    status.claimed -> "Sudah diklaim hari ini"
+                                    tunggu > 0L -> "Baru bergabung · bisa klaim ${teksSisaWaktuKlaim(tunggu)} lagi"
+                                    else -> "+${formatRupiah(status.rewardKyrstal)} Kyrstal (naik sesuai Lv.${status.clanLevel})"
+                                },
                                 color = KyoraMutedForeground,
                                 fontSize = 11.sp,
                             )
                         }
-                        if (!status.claimed) {
+                        if (!status.claimed && tunggu <= 0L) {
                             TombolKecil("Klaim", KyoraGold.copy(alpha = 0.22f), KyoraGold) {
                                 scope.launch {
                                     api.claimDailyReward(clanId)
@@ -945,12 +951,12 @@ internal fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardS
             }
         },
         confirmButton = {
-            TextButton(enabled = amt > 0L, onClick = {
+            TextButton(enabled = amt > 0L && !kurang, onClick = {
                 if (amt <= 0L) return@TextButton
                 val jumlah = amt
                 onDismiss()
                 scope.launch {
-                    api.donate(clanId, jumlah, note.trim(), UUID.randomUUID().toString())
+                    api.donate(clanId, jumlah, "", UUID.randomUUID().toString())
                         .onSuccess { Toast.makeText(ctx, "Donasi ${formatRupiah(jumlah)} Kyrstal berhasil!", Toast.LENGTH_SHORT).show(); onDone() }
                         .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                 }
@@ -958,6 +964,13 @@ internal fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardS
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
     )
+}
+
+/** "5 jam 12 menit" / "20 menit" dari sisa detik. */
+internal fun teksSisaWaktuKlaim(detik: Long): String {
+    val jam = detik / 3600
+    val menit = ((detik % 3600) + 59) / 60
+    return if (jam > 0) "$jam jam $menit menit" else "${menit.coerceAtLeast(1)} menit"
 }
 
 @Composable

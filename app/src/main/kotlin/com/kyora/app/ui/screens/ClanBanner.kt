@@ -101,9 +101,36 @@ internal const val LEVEL_MAKS_CLAN = 1000
 internal fun kapasitasAnggotaClan(level: Int): Int =
     10 + (level.coerceIn(1, LEVEL_MAKS_CLAN) / 5)
 
-private val URUTAN_TIER_CLAN = listOf("bulat", "perisai", "bintang", "kristal", "mahkota")
-private val NAMA_TINGKAT_CLAN = listOf("Dasar", "Perisai", "Bintang", "Kristal", "Imperial")
-private val WARNA_TINGKAT_CLAN = listOf("#64748B", "#38BDF8", "#7052E8", "#F59E0B", "#F43F5E")
+/** 20 style badge: satu style baru tiap 50 level (Lv 1 – Lv 1000). Urutan sama dengan server. */
+private val URUTAN_TIER_CLAN = listOf(
+    "bulat", "perisai", "bintang", "kristal", "mahkota",
+    "safir", "zamrud", "rubi", "topaz", "opal",
+    "kobalt", "giok", "amber", "obsidian", "aurora",
+    "nova", "galaksi", "petir", "fajar", "abadi",
+)
+private val NAMA_TINGKAT_CLAN = listOf(
+    "Dasar", "Perisai", "Bintang", "Kristal", "Imperial",
+    "Safir", "Zamrud", "Rubi", "Topaz", "Opal",
+    "Kobalt", "Giok", "Amber", "Obsidian", "Aurora",
+    "Nova", "Galaksi", "Petir", "Fajar", "Abadi",
+)
+private val WARNA_TINGKAT_CLAN = listOf(
+    "#64748B", "#38BDF8", "#7052E8", "#F59E0B", "#F43F5E",
+    "#2563EB", "#10B981", "#E11D48", "#FB923C", "#A5B4FC",
+    "#1D4ED8", "#34D399", "#D97706", "#64748B", "#2DD4BF",
+    "#E879F9", "#8B5CF6", "#FACC15", "#FB7185", "#FDE68A",
+)
+
+/** Indeks style (0–19) dari kode tier; kode tak dikenal dianggap style Dasar. */
+internal fun indeksDariKodeTier(tier: String): Int {
+    val t = tier.lowercase()
+    if (t == "imperial") return 4
+    return URUTAN_TIER_CLAN.indexOf(t).coerceAtLeast(0)
+}
+
+/** Kuota Officer: 2 + 1 tiap 5 level clan (sama dengan `kyora_clan_role_quota` di server). */
+internal fun kuotaOfficerClan(level: Int): Int =
+    2 + (level.coerceIn(1, LEVEL_MAKS_CLAN) / 5)
 
 internal fun indeksTingkatClan(level: Int): Int =
     (level.coerceAtLeast(1) / LEVEL_PER_STYLE_CLAN).coerceIn(0, URUTAN_TIER_CLAN.lastIndex)
@@ -218,7 +245,8 @@ internal fun EmblemClan(
     tier: String = "",
     level: Int = 1,
 ) {
-    val bentukAktif = tier.ifBlank { tierDariLevel(level) }
+    // Style 6–20 (Safir dst.) memakai bentuk tertinggi (Mahkota); bentuk gacha tidak diubah.
+    val bentukAktif = tier.ifBlank { tierDariLevel(level) }.let { if (indeksDariKodeTier(it) >= 5 && it.lowercase() in URUTAN_TIER_CLAN) "mahkota" else it }
     Box(
         Modifier
             .size(ukuran)
@@ -607,25 +635,15 @@ fun LencanaClanBadge(
     level: Int = 0,
 ) {
     val teksTag = tag.trim().uppercase().ifBlank { "CLAN" }.take(6)
-    val tingkat = when (tier.lowercase()) {
-        "mahkota", "imperial" -> 4
-        "kristal" -> 3
-        "bintang" -> 2
-        "perisai" -> 1
-        else -> 0
-    }
+    // Style 0–4 punya bentuk sendiri; style 5–19 memakai bentuk tertinggi dengan warna & gerigi berbeda.
+    val indeksStyle = indeksDariKodeTier(tier)
+    val tingkat = indeksStyle.coerceAtMost(4)
     // Gerigi medali: makin tinggi level, makin banyak gigi, makin dalam, makin mewah materialnya.
-    val levelGerigi = if (level > 0) level else levelAwalTingkatClan(tingkat)
+    val levelGerigi = if (level > 0) level else levelAwalTingkatClan(indeksStyle)
     val indeksGerigi = indeksTingkatClan(levelGerigi)
     val peringkatGerigi = peringkatBadgeClan(levelGerigi)
-    val jumlahGigi = 8 + indeksGerigi * 2 + (peringkatGerigi - 1)
-    val warnaFallbackTier = when (tingkat) {
-        4 -> Color(0xFFF43F5E)
-        3 -> Color(0xFFF59E0B)
-        2 -> Color(0xFF7052E8)
-        1 -> Color(0xFF38BDF8)
-        else -> Color(0xFF64748B)
-    }
+    val jumlahGigi = (8 + indeksGerigi.coerceAtMost(10) * 2 + (peringkatGerigi - 1)).coerceAtMost(30)
+    val warnaFallbackTier = parseWarnaHex(warnaTingkatClan(indeksStyle), Color(0xFF64748B))
     val warnaDasar = parseWarnaHex(warnaHex, warnaFallbackTier)
     val warnaTerang = campurWarnaBadge(warnaDasar, Color.White, 0.34f)
     val warnaGelap = campurWarnaBadge(warnaDasar, Color.Black, 0.28f)

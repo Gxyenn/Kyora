@@ -27,8 +27,13 @@ export const penanganReward: PenanganRute = async (k: KonteksClan) => {
       const clans = await deps.rows(`clans?select=id&id=eq.${enc(clanId)}&status=eq.active&limit=1`);
       if (!clans.length) throw tidakDitemukan("Clan tidak ditemukan.");
 
-      const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
+      const mem = await deps.rows(`clan_members?select=role,joined_at&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
       if (!mem.length) throw dilarang("Kamu bukan anggota clan ini.");
+
+      // Anggota baru harus menunggu 24 jam sejak bergabung sebelum bisa klaim.
+      const joinedMs = Date.parse(String(mem[0].joined_at ?? ""));
+      const bukaKlaimMs = Number.isFinite(joinedMs) ? joinedMs + 24 * 60 * 60 * 1000 : 0;
+      const waitSeconds = Math.max(0, Math.ceil((bukaKlaimMs - Date.now()) / 1000));
 
       const info = cekRpcOk(
         await deps.rpcJson("kyora_clan_daily_status", { p_actor: me.sub, p_clan_id: clanId }),
@@ -42,6 +47,8 @@ export const penanganReward: PenanganRute = async (k: KonteksClan) => {
       return deps.ok({
         ...info,
         timezone: "Asia/Jakarta",
+        claim_wait_seconds: waitSeconds,
+        claim_available_at: waitSeconds > 0 ? new Date(bukaKlaimMs).toISOString() : null,
         claimed,
         claim: claimed ? claimRows[0] : null,
       });

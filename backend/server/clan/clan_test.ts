@@ -432,15 +432,21 @@ Deno.test("Fase 3: katalog gacha publik, info gacha butuh anggota, dan tier badg
   assertEquals(badgeTier(100), "bintang");
   assertEquals(badgeTier(150), "kristal");
   assertEquals(badgeTier(200), "mahkota");
-  assertEquals(badgeTier(250), "mahkota");
+  assertEquals(badgeTier(249), "mahkota");
+  assertEquals(badgeTier(250), "safir");
+  assertEquals(badgeTier(500), "kobalt");
+  assertEquals(badgeTier(950), "abadi");
+  assertEquals(badgeTier(1000), "abadi");
   assertEquals(badgePeringkat(1), 1);
   assertEquals(badgePeringkat(10), 2);
   assertEquals(badgePeringkat(49), 5);
   assertEquals(badgePeringkat(50), 1);
-  assertEquals(badgePeringkat(250), 5);
+  assertEquals(badgePeringkat(250), 1);
+  assertEquals(badgePeringkat(1000), 5);
   assertEquals(nextBadgeLevel(1), 50);
   assertEquals(nextBadgeLevel(99), 100);
-  assertEquals(nextBadgeLevel(200), null);
+  assertEquals(nextBadgeLevel(200), 250);
+  assertEquals(nextBadgeLevel(950), null);
 });
 
 Deno.test("Fase 4: identitas check, ganti nama/tag, dan bulletin", async () => {

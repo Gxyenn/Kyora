@@ -23,24 +23,33 @@ export const LEVEL_PER_STYLE = 50;
 /** Di dalam satu style, badge peringkat (I–V) naik setiap 10 level. */
 export const LEVEL_PER_PERINGKAT = 10;
 
-const URUTAN_TIER = ["bulat", "perisai", "bintang", "kristal", "mahkota"];
+/** 20 style badge (satu style per 50 level, Lv 1 – Lv 1000). Kode lama (5 pertama) tetap dipakai. */
+export const URUTAN_TIER = [
+  "bulat", "perisai", "bintang", "kristal", "mahkota",
+  "safir", "zamrud", "rubi", "topaz", "opal",
+  "kobalt", "giok", "amber", "obsidian", "aurora",
+  "nova", "galaksi", "petir", "fajar", "abadi",
+];
 
-/** Tier bentuk badge clan: style baru tiap 50 level (Lv 1, 50, 100, 150, 200). */
+function indeksStyle(level: number): number {
+  return Math.min(URUTAN_TIER.length - 1, Math.floor(Math.max(1, level) / LEVEL_PER_STYLE));
+}
+
+/** Tier bentuk badge clan: style baru tiap 50 level (Lv 1, 50, 100, ... 950). */
 export function badgeTier(level: number): string {
-  const idx = Math.min(URUTAN_TIER.length - 1, Math.floor(Math.max(1, level) / LEVEL_PER_STYLE));
-  return URUTAN_TIER[idx];
+  return URUTAN_TIER[indeksStyle(level)];
 }
 
 /** Peringkat badge (1–5 = I–V) di dalam style aktif, naik tiap 10 level. */
 export function badgePeringkat(level: number): number {
   const lv = Math.max(1, level);
-  const awal = Math.min(URUTAN_TIER.length - 1, Math.floor(lv / LEVEL_PER_STYLE)) * LEVEL_PER_STYLE;
+  const awal = indeksStyle(lv) * LEVEL_PER_STYLE;
   return Math.min(5, Math.floor((lv - awal) / LEVEL_PER_PERINGKAT) + 1);
 }
 
 /** Level berikutnya yang membuka style baru, atau null bila sudah style tertinggi. */
 export function nextBadgeLevel(level: number): number | null {
-  const idx = Math.floor(Math.max(1, level) / LEVEL_PER_STYLE);
+  const idx = indeksStyle(level);
   if (idx >= URUTAN_TIER.length - 1) return null;
   return (idx + 1) * LEVEL_PER_STYLE;
 }
@@ -52,16 +61,35 @@ export const LABEL_TIER: Record<string, string> = {
   bintang: "Bintang",
   kristal: "Kristal",
   mahkota: "Mahkota",
+  safir: "Safir",
+  zamrud: "Zamrud",
+  rubi: "Rubi",
+  topaz: "Topaz",
+  opal: "Opal",
+  kobalt: "Kobalt",
+  giok: "Giok",
+  amber: "Amber",
+  obsidian: "Obsidian",
+  aurora: "Aurora",
+  nova: "Nova",
+  galaksi: "Galaksi",
+  petir: "Petir",
+  fajar: "Fajar",
+  abadi: "Abadi",
 };
 
-/** Rentang tampilan tingkat di tab Level (batas mengikuti ambang `badgeTier`). */
-export const GRUP_LEVEL: { badge_tier: string; label: string; from: number; to: number }[] = [
-  { badge_tier: "bulat", label: "TINGKAT DASAR · LV 1-49", from: 1, to: 49 },
-  { badge_tier: "perisai", label: "TINGKAT PERISAI · LV 50-99", from: 50, to: 99 },
-  { badge_tier: "bintang", label: "TINGKAT BINTANG · LV 100-149", from: 100, to: 149 },
-  { badge_tier: "kristal", label: "TINGKAT KRISTAL · LV 150-199", from: 150, to: 199 },
-  { badge_tier: "mahkota", label: "TINGKAT MAHKOTA · LV 200-1000", from: 200, to: 1000 },
-];
+/** Rentang tampilan tingkat di tab Level: satu grup per style (Lv 1-49, 50-99, ... 950-1000). */
+export const GRUP_LEVEL: { badge_tier: string; label: string; from: number; to: number }[] =
+  URUTAN_TIER.map((tier, i) => {
+    const from = i === 0 ? 1 : i * LEVEL_PER_STYLE;
+    const to = i === URUTAN_TIER.length - 1 ? LEVEL_MAKS : (i + 1) * LEVEL_PER_STYLE - 1;
+    return {
+      badge_tier: tier,
+      label: `TINGKAT ${(LABEL_TIER[tier] ?? tier).toUpperCase()} · LV ${from}-${to}`,
+      from,
+      to,
+    };
+  });
 
 /** Kapasitas maksimal anggota clan mengikuti level (10 di Lv.1–4, +1 tiap 5 level hingga 210 di Lv.1000). */
 export function maxMembersUntukLevel(level: number): number {
@@ -69,9 +97,10 @@ export function maxMembersUntukLevel(level: number): number {
   return 10 + Math.floor(lv / 5);
 }
 
-/** Kuota wakil per level — sama dengan `kyora_clan_role_quota(p_level, 'vice')` = 1. */
-export function kuotaViceLevel(_level: number): number {
-  return 1;
+/** Kuota officer per level — sama dengan `kyora_clan_role_quota(p_level, 'officer')` = 2 + level/5. */
+export function kuotaOfficerLevel(level: number): number {
+  const lv = Math.max(1, Math.min(Math.floor(level), LEVEL_MAKS));
+  return 2 + Math.floor(lv / 5);
 }
 
 /** Daftar tingkat clan turunan dari kurva XP & ambang badge yang sama dengan SQL. */
@@ -92,7 +121,8 @@ export function daftarLevelClan(currentLevel: number, _maxMembers: number) {
         min_xp: minXp,
         next_xp: nextXp,
         max_members: maxMembersUntukLevel(l),
-        max_vice: kuotaViceLevel(l),
+        max_officer: kuotaOfficerLevel(l),
+        max_vice: kuotaOfficerLevel(l),
         achieved: l <= levelAktif,
       });
     }

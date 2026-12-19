@@ -74,7 +74,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class TabKelola { BADGE, AKTIVITAS, PROFIL, JOIN, ROLE, TINJAUAN, UNDANG, LAINNYA }
+private enum class TabKelola { BADGE, AKTIVITAS, PROFIL, JOIN, ROLE, TINJAUAN, UNDANG, BLACKLIST, LAINNYA }
 
 /**
  * Halaman Kelola Clan sebagai tab (bukan popup). Tab yang tampil mengikuti izin peran:
@@ -103,6 +103,7 @@ internal fun KelolaClanTab(
         if (perms.contains("change_role")) add(TabKelola.ROLE to "Role")
         if (role == "leader") add(TabKelola.TINJAUAN to "Tinjauan")
         if (perms.contains("invite_member")) add(TabKelola.UNDANG to "Undang")
+        if (perms.contains("kick_member")) add(TabKelola.BLACKLIST to "Blacklist")
         add(TabKelola.LAINNYA to "Lainnya")
     }
     var tab by remember { mutableStateOf(TabKelola.BADGE) }
@@ -152,6 +153,7 @@ internal fun KelolaClanTab(
                 TabKelola.ROLE -> KelolaRole(api, myData, onChanged)
                 TabKelola.TINJAUAN -> KelolaTinjauanKick(api, clan.id, onChanged)
                 TabKelola.UNDANG -> KelolaUndang(api, clan.id, onChanged)
+                TabKelola.BLACKLIST -> KelolaBlacklist(api, clan.id)
                 TabKelola.LAINNYA -> {
                     if (role == "leader") {
                         Text("Pindah Leader", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
@@ -365,7 +367,7 @@ private fun KelolaBadge(myData: ClanMeData, onOpenGacha: () -> Unit) {
         )
         Text("${namaBadgeLengkapClan(level)} · Clan Lv.$level/$LEVEL_MAKS_CLAN", color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
         Text(
-            "Kapasitas anggota Lv.$level: maks ${kapasitasAnggotaClan(level)} anggota (+1 tiap 5 level, maks ${kapasitasAnggotaClan(LEVEL_MAKS_CLAN)} di Lv.$LEVEL_MAKS_CLAN)",
+            "Lv.$level: maks ${kapasitasAnggotaClan(level)} anggota · ${kuotaOfficerClan(level)} officer (+1 tiap 5 level, maks ${kapasitasAnggotaClan(LEVEL_MAKS_CLAN)} anggota & ${kuotaOfficerClan(LEVEL_MAKS_CLAN)} officer di Lv.$LEVEL_MAKS_CLAN)",
             color = KyoraGold,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -642,6 +644,52 @@ private fun KelolaTinjauanKick(api: ClanApi, clanId: String, onChanged: () -> Un
 }
 
 @Composable
+private fun KelolaBlacklist(api: ClanApi, clanId: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(true) }
+    var items by remember { mutableStateOf<List<com.kyora.app.data.ClanBlacklistItem>>(emptyList()) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(clanId, reload) {
+        loading = true
+        api.getBlacklist(clanId).onSuccess { items = it }
+        loading = false
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Pengguna di blacklist tidak bisa bergabung ke clan ini (langsung maupun lewat undangan) sampai blacklist dicabut. Untuk memblacklist, buka anggota lalu pilih Blacklist.",
+            color = KyoraMutedForeground,
+            fontSize = 13.sp,
+        )
+        when {
+            loading -> Text("Memuat blacklist...", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            items.isEmpty() -> Text("Blacklist kosong.", color = KyoraMutedForeground, fontSize = 13.5.sp)
+            else -> items.forEach { b ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    UserAvatar(name = b.name, avatarUrl = b.avatarUrl, size = 38.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(b.name, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            (if (b.reason.isNotBlank()) b.reason + " · " else "") + waktuRelatifIso(b.createdAt),
+                            color = KyoraMutedForeground,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    TombolKecil("Cabut", KyoraSecondary, KyoraForeground) {
+                        scope.launch {
+                            api.unblacklistUser(clanId, b.userId)
+                                .onSuccess { Toast.makeText(ctx, "Blacklist ${b.name} dicabut", Toast.LENGTH_SHORT).show(); reload++ }
+                                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun KelolaUndang(api: ClanApi, clanId: String, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -814,6 +862,18 @@ internal fun SheetAksiAnggota(
             if (bisaKelola) {
                 val judulKick = if (myRole == "officer") "Ajukan Kick (Tinjauan Leader)" else "Keluarkan dari Clan"
                 val subKick = if (myRole == "officer") "Menunggu persetujuan Leader" else "Butuh konfirmasi"
+                MenuKelola("Blacklist dari Clan", ClanIcons.InviteLock, "Dikeluarkan & tak bisa gabung sampai dicabut", bahaya = true) {
+                    konfirmasi = "Blacklist ${m.name}? Dia dikeluarkan dan tidak bisa bergabung lagi sampai blacklist dicabut." to {
+                        scope.launch {
+                            api.blacklistUser(clanId, m.userId, "")
+                                .onSuccess {
+                                    Toast.makeText(ctx, "${m.name} diblacklist", Toast.LENGTH_SHORT).show()
+                                    onChanged(); onDismiss()
+                                }
+                                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                        }
+                    }
+                }
                 MenuKelola(judulKick, ClanIcons.InviteLock, subKick, bahaya = true) {
                     val tanya = if (myRole == "officer") "Ajukan kick ${m.name} untuk ditinjau Leader?" else "Keluarkan ${m.name} dari clan?"
                     konfirmasi = tanya to {

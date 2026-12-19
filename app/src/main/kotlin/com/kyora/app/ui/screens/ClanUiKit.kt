@@ -61,7 +61,8 @@ internal fun warnaTierClan(tier: String): Color = when (tier) {
     "bintang" -> Color(0xFF38BDF8)
     "kristal" -> Color(0xFFA855F7)
     "mahkota" -> KyoraGold
-    else -> Color(0xFF94A3B8)
+    "bulat" -> Color(0xFF94A3B8)
+    else -> parseWarnaHex(warnaTingkatClan(indeksDariKodeTier(tier)), Color(0xFF94A3B8))
 }
 
 /** Badge tag/marga bergaya pita bercahaya, tetap memakai palet ungu Kyora. */
@@ -387,14 +388,14 @@ internal fun KartuLevelClan(item: ClanLevelItem, modifier: Modifier = Modifier) 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("Tingkat ${item.name}", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(
-                "${formatRupiah(item.minXp)} EXP · maks ${item.maxMembers} anggota · ${item.maxVice} wakil",
+                "${formatRupiah(item.minXp)} EXP · maks ${item.maxMembers} anggota · ${item.maxOfficer} officer",
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
-        TagBadgeGlow(item.badgeLabel, warna)
+        TagBadgeGlow("${item.badgeLabel} ${romawiPeringkat(item.badgePeringkat)}", warna)
     }
 }
 
@@ -689,7 +690,7 @@ internal fun IkonItemGacha(kind: String, icon: String, warna: Color, modifier: M
 internal fun KontenLevelClan(data: com.kyora.app.data.ClanLevelData, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BannerInfoClan(
-            "EXP clan berasal dari donasi anggota (1 Kyrstal = 10 XP, sebelum bonus). Tiap tingkat menaikkan syarat XP, kapasitas anggota mengikuti pengaturan clan, dan kuota wakil mengikuti aturan role server.",
+            "EXP clan berasal dari donasi anggota (1 Kyrstal = 10 XP, sebelum bonus). Tiap kenaikan level menambah kapasitas anggota (+1 tiap 5 level) dan kuota Officer (+1 tiap 5 level).",
         )
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca)
@@ -700,7 +701,7 @@ internal fun KontenLevelClan(data: com.kyora.app.data.ClanLevelData, modifier: M
                 Text("Level saat ini", color = KyoraMutedForeground, fontSize = 11.sp)
                 Text("Lv ${data.currentLevel} · ${data.badgeLabel}", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Black)
                 Text(
-                    "${formatRupiah(data.xp)} EXP · maks ${data.maxMembers} anggota · kuota wakil dari server",
+                    "${formatRupiah(data.xp)} EXP · maks ${data.maxMembers} anggota · maks ${kuotaOfficerClan(data.currentLevel)} officer",
                     color = KyoraMutedForeground,
                     fontSize = 11.sp,
                 )
