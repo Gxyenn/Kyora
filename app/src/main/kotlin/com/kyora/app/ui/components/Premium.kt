@@ -889,7 +889,7 @@ private fun DaftarBenefitPremium() {
 }
 
 /**
- * Banner Premium di halaman Home — minimalis dan tenang (kaca datar + satu aksen ungu), ukurannya
+ * Banner Premium di halaman Home — minimalis dengan gradasi ungu lembut dan kilap tipis, ukurannya
  * menyamai banner Global Chat (`ChatTicker`), dan langsung membuka halaman Premium saat ditekan.
  */
 @Composable
@@ -909,14 +909,35 @@ fun BannerPremium(
     val sisa = sisaWaktuPremium(user.premiumUntil)
     val aktif = sisa != null
 
-    // Gaya minimalis & tenang: permukaan kaca datar seperti kartu lain di Home, satu aksen ungu
-    // lembut pada ikon dan tombol. Tanpa kilau, bintang, cincin berputar, maupun denyut.
+    // Minimalis tapi tetap berwarna: gradasi ungu lembut di atas kaca datar, satu aksen pada ikon
+    // dan tombol, plus satu pita kilap tipis yang menyapu pelan lalu berhenti sejenak.
     val bentuk = RoundedCornerShape(22.dp)
+    val kilap by rememberInfiniteTransition(label = "kilapPremium").animateFloat(
+        initialValue = 0f,
+        targetValue = 1.7f,
+        animationSpec = infiniteRepeatable(tween(4600, easing = LinearEasing)),
+        label = "kilapGeser",
+    )
     Column(
         modifier
             .fillMaxWidth()
             .clip(bentuk)
-            .background(Color.White.copy(alpha = 0.10f))
+            .background(Color.White.copy(alpha = 0.05f))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF7052E8).copy(alpha = 0.34f), Color(0xFF4A52C9).copy(alpha = 0.10f)),
+                ),
+            )
+            .drawBehind {
+                val x = (kilap - 0.3f) * size.width
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.13f), Color.Transparent),
+                        start = Offset(x, 0f),
+                        end = Offset(x + size.width * 0.26f, size.height),
+                    ),
+                )
+            }
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
@@ -925,10 +946,10 @@ fun BannerPremium(
                 Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(KyoraPrimary.copy(alpha = 0.16f)),
+                    .background(Brush.linearGradient(listOf(Color(0xFF8A70F2).copy(alpha = 0.55f), Color(0xFF4A52C9).copy(alpha = 0.45f)))),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(KyoraIcons.Verified, null, tint = KyoraPrimary, modifier = Modifier.size(22.dp))
+                Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

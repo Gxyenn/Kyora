@@ -855,57 +855,39 @@ private fun ChatTicker(
         // dan pengirim + pesan dalam satu baris keterangan. Tidak lagi meniru gelembung chat
         // biasa, supaya jelas ini ringkasan resmi dari Chat Global, bukan isi pengguna biasa.
         val bentukKartu = RoundedCornerShape(18.dp)
-        val denyut by androidx.compose.animation.core.rememberInfiniteTransition(label = "liveChat").animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                tween(900),
-                androidx.compose.animation.core.RepeatMode.Reverse,
-            ),
-            label = "denyutLive",
-        )
+        val lencanaClan = com.kyora.app.data.LencanaClanStore[author.id]
         Row(
             Modifier
                 .fillMaxWidth()
                 .liquidKaca(bentukKartu)
                 .clickable { onOpenChat() }
-                .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Bingkai avatar menggambar lebih besar dari fotonya. Foto dibuat kecil di dalam
-            // kotak yang lapang supaya bingkai selalu utuh dan tidak menabrak tepi kartu.
-            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
-                UserAvatar(chat.author, size = 30.dp)
+            // Foto sedikit lebih besar dan kotaknya dibuat selebar bingkai (±1,9× foto), supaya
+            // bingkai selalu utuh dan proporsinya sama dengan di chat.
+            Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                UserAvatar(chat.author, size = 36.dp)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                // Baris 1: penanda ruang. Kecil dan tenang, tanpa lencana yang berebut tempat.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(6.dp)
-                            .background(Color(0xFF22C55E).copy(alpha = denyut), CircleShape),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Chat Global",
-                        color = KyoraPrimary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.4.sp,
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                // Baris 2: pengirim. Baris 3: isi pesan.
                 Text(
                     author.displayName,
                     color = KyoraForeground,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(1.dp))
+                // Level + clan (tag, tingkat, warna) di bawah nama, ukurannya diseragamkan.
+                Row(
+                    Modifier.padding(top = 3.dp, bottom = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.kyora.app.ui.components.LevelChip(author.id, fontSize = 10f, tinggi = 20.dp)
+                    if (lencanaClan != null) LencanaClanChip(lencanaClan, tinggiPaksa = 26.dp)
+                }
                 if (!chat.deleted && com.kyora.app.data.idGift(chat.body) != null) {
                     com.kyora.app.ui.components.TeksKilau("🎁 Mengirim Gift Premium", fontSize = 11.sp)
                 } else Text(
