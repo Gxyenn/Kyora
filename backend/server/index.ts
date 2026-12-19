@@ -3831,16 +3831,6 @@ async function akunBerhakPremium(userId: string, role: string): Promise<boolean>
   return premium || resolveRole(r.email, r.role) === "admin" || isDeveloperRow(r);
 }
 
-/** Pesan penolakan bila akun non-Premium mengirim foto atau stiker di chat. */
-const PESAN_LAMPIRAN_PREMIUM = "Kirim foto dan stiker khusus Premium. Buka Premium untuk memakainya.";
-
-/** Apakah isi pesan memuat foto atau stiker (penanda `#img`/`#imgs`/`#stk` atau satu tautan gambar). */
-const memuatFotoAtauStiker = (teks: string): boolean => {
-  const t = teks.trim();
-  return t.startsWith("#imgs ") || t.startsWith("#img ") || t.startsWith("#stk ") ||
-    /^https?:\/\/\S+\.(png|jpe?g|webp|gif)(\?\S*)?$/i.test(t);
-};
-
 /** Dari baris `users`: apakah background profil boleh ditampilkan (Premium aktif/admin/Developer). */
 // deno-lint-ignore no-explicit-any
 const bolehTampilBackground = (r: any): boolean =>
@@ -5459,7 +5449,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       path,
       method,
       q,
-      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); }, proksikanGambar, berhakPremium: (uid: string) => akunBerhakPremium(uid, "member"), pesanLampiranPremium: PESAN_LAMPIRAN_PREMIUM },
+      deps: { ok: (d: unknown) => ok(absolutkanMediaClan(d)), fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); }, proksikanGambar },
     });
     if (balasanClan) return balasanClan;
 
@@ -8324,9 +8314,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // khusus untuk pesan yang berbentuk tautan.
       const batas = (text.startsWith("http") || text.startsWith("#img")) ? 2000 : 1000;
       if (text.length > batas) return fail(400, `Pesan terlalu panjang (maks ${batas})`);
-      if (memuatFotoAtauStiker(text) && !(await akunBerhakPremium(me.id.sub, resolveRole(me.id.email, me.row?.role)))) {
-        return fail(403, PESAN_LAMPIRAN_PREMIUM);
-      }
 
       // Jeda anti-spam, ditegakkan server supaya tidak bisa dilewati dengan mengubah APK.
       const terakhir = await rows(
@@ -8870,9 +8857,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (text.startsWith(POLA_GIFT)) return fail(400, "Teks tidak valid");
       const batasGlobal = (text.startsWith("http") || text.startsWith("#img")) ? 2000 : 1000;
       if (text.length > batasGlobal) return fail(400, `Pesan terlalu panjang (maks ${batasGlobal})`);
-      if (memuatFotoAtauStiker(text) && !(await akunBerhakPremium(me.id.sub, resolveRole(me.id.email, me.row?.role)))) {
-        return fail(403, PESAN_LAMPIRAN_PREMIUM);
-      }
 
       const roomRows = await rows(`global_rooms?select=*&id=eq.${enc(roomId)}&limit=1`);
       if (!roomRows.length) return fail(404, "Room tidak ditemukan");

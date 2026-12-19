@@ -722,17 +722,12 @@ fun ChatScreen(
                     else -> "Tulis pesan…"
                 },
                 bisaLampir = edit == null && !sending && lampiran.size < ImageUpload.MAKS_GAMBAR,
-                onLampir = {
-                    if (repo.punyaAksesPremium()) pilihGambar.launch("image/*")
-                    else error = "Kirim foto dan stiker khusus Premium."
-                },
+                onLampir = { pilihGambar.launch("image/*") },
                 bisaKirim = bisaKirim,
                 mengirim = sending,
                 jeda = if (edit != null) 0 else cooldown.toInt(),
                 onKirim = { kirim() },
-                onStiker = if (edit == null) {
-                    if (repo.punyaAksesPremium()) panelStiker.alih else ({ error = "Kirim foto dan stiker khusus Premium." })
-                } else null,
+                onStiker = if (edit == null) panelStiker.alih else null,
                 fokus = panelStiker.fokus,
                 onFokusTeks = panelStiker.keKeyboard,
             )

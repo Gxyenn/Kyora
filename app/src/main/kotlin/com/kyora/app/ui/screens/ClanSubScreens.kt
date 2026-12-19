@@ -180,12 +180,6 @@ internal fun ClanChatTab(
     var galat by remember { mutableStateOf<String?>(null) }
     com.kyora.app.ui.components.UnggahOtomatis(lampiran, KyoraApplication.repo.cloud)
     val semuaTerunggah = lampiran.all { it.url != null }
-    // Foto dan stiker khusus Premium (server juga menolaknya bila dilewati).
-    val premium = KyoraApplication.repo.punyaAksesPremium()
-    fun kunciPremium() {
-        Toast.makeText(ctx, "Kirim foto dan stiker khusus Premium.", Toast.LENGTH_SHORT).show()
-    }
-
     // Pemilih foto: maksimal 2 per pesan, ukuran dicek sebelum diunggah.
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -443,12 +437,12 @@ internal fun ClanChatTab(
                     onUbah = { if (it.length <= (if (lampiran.isNotEmpty()) 500 else 1000)) draft = it },
                     petunjuk = if (!semuaTerunggah) "Mengunggah foto…" else "Tulis pesan clan…",
                     bisaLampir = edit == null,
-                    onLampir = { if (premium) pilihGambar.launch("image/*") else kunciPremium() },
+                    onLampir = { pilihGambar.launch("image/*") },
                     bisaKirim = !sending && semuaTerunggah && (draft.isNotBlank() || lampiran.isNotEmpty()),
                     mengirim = sending,
                     jeda = 0,
                     onKirim = { kirim() },
-                    onStiker = if (edit == null) (if (premium) panelStiker.alih else ({ kunciPremium() })) else null,
+                    onStiker = if (edit == null) panelStiker.alih else null,
                     fokus = panelStiker.fokus,
                     onFokusTeks = panelStiker.keKeyboard,
                 )
